@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  # Database layer
+  db:
+    image: postgres:15-alpine
+    container_name: ip_sakti_db
+    environment:
+      POSTGRES_USER: ayush_admin
+      POSTGRES_PASSWORD: ayush_secure_password
+      POSTGRES_DB: ip_sakti_prod
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: always
+
+  # Knowledge Graph layer
+  neo4j:
+    image: neo4j:5.12-community
+    container_name: ip_sakti_graph
+    ports:
+      - "7474:7474" # HTTP Browser
+      - "7687:7687" # Bolt protocol
+    environment:
+      - NEO4J_AUTH=neo4j/ayush_secure_graph_password
+    volumes:
+      - neo4j_data:/data
+      - neo4j_logs:/logs
+    restart: always
+
+  # FastAPI Backend service
+  backend:
+    build: ./backend
+    container_name: ip_sakti_backend
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://ayush_admin:ayush_secure_password@db:5432/ip_sakti_prod
+      - NEO4J_URI=bolt://neo4j:7687
+      - NEO4J_USER=neo4j
+      - NEO4J_PASSWORD=ayush_secure_graph_password
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - FORCE_DEMO_MODE=${FORCE_DEMO_MODE:-false}
+    depends_on:
+      - db
+      - neo4j
+    restart: always
+
+  # Next.js Frontend service
+  frontend:
+    build: ./frontend
+    container_name: ip_sakti_frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    restart: always
+
+volumes:
+  pgdata:
+  neo4j_data:
+  neo4j_logs:

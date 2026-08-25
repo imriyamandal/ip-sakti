@@ -1,0 +1,66 @@
+{
+  "patents_act_1970": {
+    "document": "Patents Act, 1970",
+    "version": "2024",
+    "jurisdiction": "India",
+    "source": "India Code",
+    "last_updated": "2024-03-15",
+    "file_path": "india/patents_act/patents_act_1970.md"
+  },
+  "biodiversity_act_2002": {
+    "document": "Biological Diversity Act, 2002",
+    "version": "2023-Amendment",
+    "jurisdiction": "India",
+    "source": "National Biodiversity Authority",
+    "last_updated": "2023-08-01",
+    "file_path": "india/biodiversity_act/biodiversity_act_2002.md"
+  },
+  "drugs_cosmetics_act_1940": {
+    "document": "Drugs and Cosmetics Act, 1940",
+    "version": "2022",
+    "jurisdiction": "India",
+    "source": "AYUSH / CDSCO",
+    "last_updated": "2022-11-10",
+    "file_path": "india/drugs_cosmetics/drugs_cosmetics_act_1940.md"
+  },
+  "fssai_ayurveda_aahar_2022": {
+    "document": "FSSAI (Ayurveda Aahar) Regulations",
+    "version": "2022",
+    "jurisdiction": "India",
+    "source": "FSSAI",
+    "last_updated": "2022-05-05",
+    "file_path": "india/fssai/fssai_ayurveda_aahar_2022.md"
+  },
+  "trips_agreement": {
+    "document": "TRIPS Agreement",
+    "version": "1994",
+    "jurisdiction": "International",
+    "source": "WTO / WIPO",
+    "last_updated": "1994-04-15",
+    "file_path": "international/trips/trips_agreement.md"
+  },
+  "nagoya_protocol": {
+    "document": "Nagoya Protocol on Access and Benefit-Sharing",
+    "version": "2011",
+    "jurisdiction": "International",
+    "source": "CBD Secretariat",
+    "last_updated": "2011-10-12",
+    "file_path": "international/nagoya/nagoya_protocol.md"
+  },
+  "wipo_gratk_treaty_2024": {
+    "document": "WIPO Treaty on Intellectual Property, Genetic Resources and Associated Traditional Knowledge",
+    "version": "2024",
+    "jurisdiction": "International",
+    "source": "WIPO",
+    "last_updated": "2024-05-24",
+    "file_path": "international/wipo/wipo_gratk_treaty_2024.md"
+  },
+  "pct_treaty": {
+    "document": "Patent Cooperation Treaty",
+    "version": "2023",
+    "jurisdiction": "International",
+    "source": "WIPO",
+    "last_updated": "2023-07-01",
+    "file_path": "international/pct/pct_treaty.md"
+  }
+}

@@ -1,0 +1,64 @@
+# Environment files
+.env
+.env.local
+.env.*.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Python caches and virtual environments
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.cache/
+venv/
+.venv/
+env/
+.env/
+
+# Node caches and builds
+node_modules/
+.next/
+dist/
+build/
+out/
+.docusaurus/
+.vite/
+.eslintcache
+
+# SQLite Databases
+*.db
+*.sqlite3
+*.db-journal
+ip_sakti.db
+
+# OS Files
+.DS_Store
+Thumbs.db
+
+# IDEs and editors
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Temporary / Backup files
+*.bak
+*.tmp
+*_old
+*_copy
+*~
+# Logs and dynamic report generation
+*.log
+backend/demo/sample_reports/*
+
+# Security and secret files
+credentials.json
+service-account.json
+*.pem
+*.key

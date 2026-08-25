@@ -1,0 +1,138 @@
+[
+  {
+    "id": "demo_1",
+    "query": "Can I patent Triphala?",
+    "jurisdiction": "India",
+    "intent": "patentability",
+    "classification": "Classical Ayurvedic Formulation",
+    "answer": "No, you cannot patent standard Triphala. Triphala is a classical Ayurvedic formulation composed of three dried fruits: Amalaki (Phyllanthus emblica), Bibhitaki (Terminalia bellirica), and Haritaki (Terminalia chebula). Under Section 3(p) of the Indian Patents Act, 1970, any invention which in effect is traditional knowledge or an aggregation of known properties of traditionally known components is not patentable. Since Triphala is described in classical texts (e.g., Charaka Samhita, Sushruta Samhita), it is considered prior art and part of the public domain. However, if you develop a novel, non-obvious synergistic mixture or extraction technique that demonstrates significantly enhanced efficacy beyond the sum of its parts, that specific process or synergetic composition might be eligible for a patent, subject to biological diversity approvals.",
+    "citations": [
+      {
+        "act_name": "Patents Act, 1970",
+        "section": "Section 3(p)",
+        "badge": "India Code",
+        "link": "https://www.indiacode.nic.in/",
+        "confidence": 98,
+        "detail": "Inventions which are traditional knowledge or aggregations/duplications of known properties of components are not patentable."
+      },
+      {
+        "act_name": "Patents Act, 1970",
+        "section": "Section 3(e)",
+        "badge": "India Code",
+        "link": "https://www.indiacode.nic.in/",
+        "confidence": 92,
+        "detail": "Mere admixtures resulting only in the aggregation of properties of components are not patentable."
+      }
+    ],
+    "explainability": {
+      "intent": "Patentability query detected",
+      "classification": "Classical Ayurvedic Formulation",
+      "rule_applied": "Section 3(p) & Section 3(e)",
+      "supporting_source": "India Code (Patents Act)",
+      "confidence": "95%"
+    },
+    "confidence": 95,
+    "escalation": "Show answer normally with standard TKDL search advice.",
+    "timeline": ["Formulation Identified", "Prior-Art search on TKDL", "Section 3(p) verification", "Result: Non-Patentable"]
+  },
+  {
+    "id": "demo_2",
+    "query": "I made a new herbal cream.",
+    "jurisdiction": "India",
+    "intent": "licensing_and_ip",
+    "classification": "Ayurvedic Cosmetic Formulation",
+    "answer": "For a new herbal cream, your regulatory and IP pathway involves three main pillars under Indian law:\n\n1. **Licensing Classification:** The herbal cream falls under 'Ayurvedic Cosmetic' governed by the Drugs and Cosmetics Act, 1940 (Rule 158-B). You must obtain a manufacturing license from your State licensing authority (AYUSH). You need to show safety data for the formulation and substantiate any therapeutic or cosmetic claims with literature review or pilot trials.\n2. **Patent Potential:** Raw herbal extracts are not patentable (Section 3(j)). However, the specific stable formulation, synergistic base mixture, or a novel manufacturing process can be patented if it shows non-obvious improvements (e.g., enhanced dermal absorption or stability).\n3. **Trademarks & Industrial Designs:** You should register a **Trademark** for your brand/product name under the Trade Marks Act, 1999. The shape/visual design of your packaging can be registered under the Designs Act, 2000 to prevent competitors from copying your product appearance.",
+    "citations": [
+      {
+        "act_name": "Drugs and Cosmetics Act, 1940",
+        "section": "Rule 158-B",
+        "badge": "AYUSH License",
+        "link": "https://ayush.gov.in/",
+        "confidence": 95,
+        "detail": "Guidelines for granting licenses to manufacture Ayurvedic, Siddha, and Unani drugs and cosmetics."
+      },
+      {
+        "act_name": "Trade Marks Act, 1999",
+        "section": "Section 18",
+        "badge": "IP India",
+        "link": "https://ipindia.gov.in/",
+        "confidence": 90,
+        "detail": "Filing of trademark applications for brand names and logos."
+      }
+    ],
+    "explainability": {
+      "intent": "Licensing & brand protection query",
+      "classification": "Ayurvedic Cosmetic Formulation",
+      "rule_applied": "Rule 158-B & Trademark Section 18",
+      "supporting_source": "AYUSH Guidelines / IP India",
+      "confidence": "92%"
+    },
+    "confidence": 92,
+    "escalation": "Show answer normally.",
+    "timeline": ["Formulation Classification", "AYUSH Manufacturing License", "Trademark Registration", "Patent Search", "Export Complete Report"]
+  },
+  {
+    "id": "demo_3",
+    "query": "क्या मैं त्रिफला का पेटेंट करा सकता हूँ?",
+    "jurisdiction": "India",
+    "intent": "patentability",
+    "classification": "Classical Ayurvedic Formulation",
+    "answer": "नहीं, आप सामान्य त्रिफला का पेटेंट नहीं करा सकते हैं। त्रिफला तीन फलों (आँवला, बहेड़ा और हरड़) से मिलकर बना एक शास्त्रीय आयुर्वेदिक नुस्खा है। भारतीय पेटेंट अधिनियम, 1970 की धारा 3(p) के अनुसार, ऐसी कोई भी खोज जो पारंपरिक ज्ञान (Traditional Knowledge) है या जिसमें ज्ञात जड़ी-बूटियों के गुणों का केवल जोड़ है, पेटेंट योग्य नहीं है। त्रिफला का उल्लेख प्राचीन संहिताओं में है, इसलिए यह सार्वजनिक क्षेत्र (Public Domain) का हिस्सा है। हालाँकि, यदि आप एक विशेष निर्माण तकनीक या सहक्रियात्मक (Synergistic) मिश्रण विकसित करते हैं जो सामान्य से अधिक प्रभाव दिखाता है, तो उस विशिष्ट प्रक्रिया का पेटेंट कराया जा सकता है।",
+    "citations": [
+      {
+        "act_name": "भारतीय पेटेंट अधिनियम, 1970",
+        "section": "धारा 3(p)",
+        "badge": "India Code",
+        "link": "https://www.indiacode.nic.in/",
+        "confidence": 98,
+        "detail": "पारंपरिक ज्ञान या ज्ञात घटकों के गुणों का केवल एकत्रीकरण पेटेंट योग्य नहीं है।"
+      }
+    ],
+    "explainability": {
+      "intent": "पारंपरिक ज्ञान पेटेंट जांच",
+      "classification": "शास्त्रीय आयुर्वेदिक योग",
+      "rule_applied": "धारा 3(p)",
+      "supporting_source": "India Code (Patents Act)",
+      "confidence": "96%"
+    },
+    "confidence": 96,
+    "escalation": "Show translated response normally.",
+    "timeline": ["फॉर्मूलेशन की पहचान", "टीकेडीएल (TKDL) जांच", "धारा 3(p) सत्यापन", "परिणाम: पेटेंट अमान्य"]
+  },
+  {
+    "id": "demo_4",
+    "query": "Is Sarpagandha from Kerala subject to ABS?",
+    "jurisdiction": "India",
+    "intent": "biodiversity_abs",
+    "classification": "Access & Benefit Sharing Check",
+    "answer": "Yes, accessing *Sarpagandha* (Rauvolfia serpentina) from Kerala is subject to Access & Benefit Sharing (ABS) compliance under the Biological Diversity Act, 2002:\n\n1. **NBA vs SBB Approval:** If you are a foreign national, NRI, or a company with foreign equity (non-resident shareholding), you must apply for prior approval from the **National Biodiversity Authority (NBA)** under Section 3. If you are an Indian citizen or Indian entity with no foreign equity, you must provide prior intimation to the **Kerala State Biodiversity Board (KSBB)** under Section 7 before accessing Sarpagandha for commercial utilization.\n2. **Vaidya/Farmer Exemption:** If you are a local Ayurvedic practitioner (Vaidya) or cultivator accessing Sarpagandha strictly for local practice or self-consumption, you are exempt from prior intimation under Section 7.\n3. **Benefit Sharing:** Commercial utilization requires signed agreements specifying ABS payments, typically ranging from 0.1% to 0.5% of your product's annual sales.",
+    "citations": [
+      {
+        "act_name": "Biological Diversity Act, 2002",
+        "section": "Section 7",
+        "badge": "State Biodiversity Board",
+        "link": "http://keralabiodiversity.org/",
+        "confidence": 96,
+        "detail": "Prior intimation required to SBBs by Indian citizens for commercial exploitation of biological resources, with local community exemptions."
+      },
+      {
+        "act_name": "Biological Diversity Act, 2002",
+        "section": "Section 3",
+        "badge": "National Biodiversity Authority",
+        "link": "http://nbaindia.org/",
+        "confidence": 94,
+        "detail": "Prior approval of NBA required for foreign persons and entities accessing biological resources."
+      }
+    ],
+    "explainability": {
+      "intent": "Biodiversity and ABS query",
+      "classification": "Rauvolfia serpentina Access",
+      "rule_applied": "Sections 3 & 7 (BD Act, 2002)",
+      "supporting_source": "NBA India Code",
+      "confidence": "94%"
+    },
+    "confidence": 94,
+    "escalation": "Show ABS requirements with green/amber checklist indicators.",
+    "timeline": ["Identify Plant Source", "Verify Jurisdiction (Kerala)", "Determine Corporate Entity Class", "Apply for KSBB / NBA permit", "ABS Fee Calculation"]
+  }
+]

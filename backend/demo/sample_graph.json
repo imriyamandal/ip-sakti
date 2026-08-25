@@ -1,0 +1,34 @@
+{
+  "nodes": [
+    {"id": "Triphala", "label": "Herb Formulation", "group": "herb_formulation"},
+    {"id": "Amalaki", "label": "Herb", "group": "herb"},
+    {"id": "Haritaki", "label": "Herb", "group": "herb"},
+    {"id": "Bibhitaki", "label": "Herb", "group": "herb"},
+    {"id": "Ashwagandha", "label": "Herb", "group": "herb"},
+    {"id": "Sarpagandha", "label": "Herb", "group": "herb"},
+    {"id": "Patents Act, 1970", "label": "Act", "group": "act"},
+    {"id": "Section 3(p)", "label": "Statutory Rule", "group": "rule"},
+    {"id": "TKDL Database", "label": "Prior Art Registry", "group": "registry"},
+    {"id": "Biological Diversity Act", "label": "Act", "group": "act"},
+    {"id": "Nagoya Protocol", "label": "International Treaty", "group": "treaty"},
+    {"id": "WIPO GRATK Treaty", "label": "International Treaty", "group": "treaty"},
+    {"id": "Classical Medicine", "label": "AYUSH Category", "group": "classification"},
+    {"id": "Patent-Proprietary", "label": "AYUSH Category", "group": "classification"},
+    {"id": "Ayurveda-Aahar", "label": "FSSAI Category", "group": "classification"}
+  ],
+  "links": [
+    {"source": "Amalaki", "target": "Triphala", "type": "RELATED_TO"},
+    {"source": "Haritaki", "target": "Triphala", "type": "RELATED_TO"},
+    {"source": "Bibhitaki", "target": "Triphala", "type": "RELATED_TO"},
+    {"source": "Triphala", "target": "Classical Medicine", "type": "REGULATED_BY"},
+    {"source": "Triphala", "target": "Section 3(p)", "type": "PROTECTED_BY"},
+    {"source": "Ashwagandha", "target": "Patent-Proprietary", "type": "REGULATED_BY"},
+    {"source": "Ashwagandha", "target": "TKDL Database", "type": "TKDL_REFERENCE"},
+    {"source": "Ashwagandha", "target": "Ayurveda-Aahar", "type": "REGULATED_BY"},
+    {"source": "Section 3(p)", "target": "Patents Act, 1970", "type": "REGULATED_BY"},
+    {"source": "Section 3(p)", "target": "TKDL Database", "type": "TKDL_REFERENCE"},
+    {"source": "Sarpagandha", "target": "Biological Diversity Act", "type": "REQUIRES"},
+    {"source": "Biological Diversity Act", "target": "Nagoya Protocol", "type": "RELATED_TO"},
+    {"source": "Patents Act, 1970", "target": "WIPO GRATK Treaty", "type": "RELATED_TO"}
+  ]
+}
