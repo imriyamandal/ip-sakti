@@ -31,6 +31,7 @@ export default function Dashboard() {
   const [language, setLanguage] = useState("en");
   const [sessionUser, setSessionUser] = useState({ username: "Guest", role: "Practitioner", mode: "Beginner" });
   const [isDemoMode, setIsDemoMode] = useState(true);
+  const [healthStatus, setHealthStatus] = useState<any>({ status: "loading", gemini: "checking", rag: "checking", database: "checking", mode: "checking" });
   
   // Chat state
   const [sessionId, setSessionId] = useState<string>("");
@@ -77,13 +78,15 @@ export default function Dashboard() {
     setJurisdiction(defaultJur);
     setSessionId(Math.random().toString(36).substring(7));
     
-    // Check demo status via backend ping
-    fetch("http://localhost:8000/")
+    // Check demo status via backend health endpoint
+    fetch("http://localhost:8000/health")
       .then((res) => res.json())
       .then((data) => {
-        setIsDemoMode(data.demo_mode);
+        setHealthStatus(data);
+        setIsDemoMode(data.mode === "rag_fallback");
       })
       .catch(() => {
+        setHealthStatus({ status: "error", gemini: "unavailable", rag: "ready", database: "ready", mode: "rag_fallback" });
         setIsDemoMode(true); // default fallback
       });
   }, [router]);
@@ -282,13 +285,39 @@ export default function Dashboard() {
               <h2 className="font-bold text-md tracking-tight">IP-SAKTI Dashboard</h2>
             </div>
             
-            {/* Demo Status Banner */}
-            {isDemoMode && (
-              <div className="bg-amber-500/20 text-[#d4af37] py-1 px-2.5 rounded border border-amber-500/30 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5 animate-pulse">
-                <ShieldAlert className="w-3.5 h-3.5" />
-                Demonstration Mode Active
-              </div>
-            )}
+            {/* Real Health Status Indicator */}
+            <div className="mt-2 flex flex-col gap-1.5">
+              {healthStatus.status === "ok" && healthStatus.mode === "ai" && (
+                <div className="bg-emerald-500/20 text-[#a3e635] py-1 px-2.5 rounded border border-emerald-500/30 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#a3e635] animate-pulse"></span>
+                  ● AI Connected
+                </div>
+              )}
+              {healthStatus.status === "ok" && healthStatus.mode === "rag_fallback" && (
+                <div className="bg-amber-500/20 text-[#d4af37] py-1 px-2.5 rounded border border-amber-500/30 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#d4af37]"></span>
+                  ● RAG Fallback
+                </div>
+              )}
+              {healthStatus.status === "degraded" && healthStatus.mode === "rag_fallback" && (
+                <div className="bg-amber-500/20 text-[#d4af37] py-1 px-2.5 rounded border border-amber-500/30 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#d4af37] animate-pulse"></span>
+                  ● RAG Fallback (AI Degraded)
+                </div>
+              )}
+              {healthStatus.status === "loading" && (
+                <div className="bg-gray-500/20 text-gray-400 py-1 px-2.5 rounded border border-gray-500/30 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-pulse"></span>
+                  ● Checking Status...
+                </div>
+              )}
+              {healthStatus.status === "error" && (
+                <div className="bg-rose-500/20 text-rose-400 py-1 px-2.5 rounded border border-rose-500/30 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+                  ● Connection Offline
+                </div>
+              )}
+            </div>
           </div>
 
           {/* New Consultation button */}

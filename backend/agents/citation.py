@@ -64,13 +64,23 @@ class CitationAgent:
         # Clip between 0 and 100
         confidence_percentage = max(0, min(100, confidence_percentage))
         
+        # Determine professional supporting source
+        if retrieved:
+            first_doc = retrieved[0]
+            source_authority = first_doc.get("source", "Local Demo Corpus")
+            doc_name = first_doc.get("document", "Legal Document")
+            sec_name = first_doc.get("section", "General Section")
+            supporting_source = f"{source_authority} — {doc_name} ({sec_name})"
+        else:
+            supporting_source = "Local Demo Corpus (Demo Data — Verify Against Official Source)"
+
         # Build explainability details
         state["confidence"] = confidence_percentage
         state["explainability"] = {
             "intent": state.get("intent", "Unknown"),
             "classification": state.get("classification", "Unclassified"),
             "rule_applied": state.get("rule_applied", "None"),
-            "supporting_source": " & ".join(set(c["act_name"] for c in citations[:2])) if citations else "No Source",
+            "supporting_source": supporting_source,
             "confidence": f"{confidence_percentage}%"
         }
         

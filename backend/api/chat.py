@@ -107,7 +107,9 @@ def post_chat(req: ChatRequest, request: Request, db: Session = Depends(get_db))
     result = run_agent_pipeline(
         query=query_sanitized,
         jurisdiction=req.jurisdiction,
-        language=req.language
+        language=req.language,
+        session_id=session_id,
+        db=db
     )
 
     # 4. Save Bot message
