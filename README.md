@@ -248,24 +248,6 @@ python -m pytest backend/tests/
 
 ---
 
-## Responsive Design & Visual Identity
-
-The interface is engineered with a custom **AYUSH-inspired visual identity**:
-- **Deep Forest Green (`#123B2A`)**: Primary brand elements, action buttons, active tabs.
-- **Dark Forest (`#0B281C`)**: High-contrast framing and dark surfaces.
-- **Muted Sage (`#DCE8DF` / `#EEF4EF`)**: Context panels, card surfaces, statutory badges.
-- **Ayurvedic Gold (`#C6A15B` / `#D4AF37`)**: Refined accents, citation borders, verified tags.
-- **Warm Cream (`#FAF8F5`)**: Ambient workspace canvas background.
-- **Charcoal (`#141E18`)**: High-legibility typography for complex statutory legal texts.
-
-### Breakpoint Support
-- **Desktop (1440px+)**: Full 3-column regulatory intelligence layout.
-- **Laptop (1024px)**: Collapsible sidebar and research context drawer.
-- **Tablet (768px)**: Stacked consultation canvas with quick-access tool chips.
-- **Smartphone (390px)**: Compact mobile navigation with bottom sheet wizard drawers.
-
----
-
 ## Real-World Use Cases
 
 1. **Ayurvedic Patentability & Prior-Art Investigation**  
