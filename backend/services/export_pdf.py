@@ -1,72 +1,209 @@
 import os
+import json
 import uuid
+import datetime
 from pathlib import Path
+from typing import List, Dict, Any, Optional
 
-# Create a output reports directory
-REPORTS_DIR = Path(__file__).parent.parent / "demo" / "sample_reports"
+REPORTS_DIR = Path(__file__).resolve().parent.parent / "demo" / "sample_reports"
 REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
-def generate_legal_report(query: str, answer: str, citations: list, explainability: dict, confidence: float, timeline: list) -> str:
+def generate_compliance_report(
+    query: str,
+    answer: str,
+    jurisdiction: str = "India",
+    compliance_category: Optional[str] = "Ayurvedic Regulatory Evaluation",
+    citations: Optional[List[Dict[str, Any]]] = None,
+    explainability: Optional[Dict[str, Any]] = None,
+    confidence: float = 85.0,
+    timeline: Optional[List[str]] = None,
+    export_format: str = "pdf"
+) -> Dict[str, Any]:
     """
-    Generates a beautifully structured PDF or text report for legal audit.
-    Returns the file path of the generated report.
+    Generates an official compliance audit report in PDF/HTML, Markdown, or JSON.
     """
-    report_id = str(uuid.uuid4())[:8]
-    filename = f"legal_report_{report_id}.md" # Standardized markdown report for maximum offline flexibility
-    filepath = REPORTS_DIR / filename
-    
-    # Format Citations Block
-    citations_str = ""
+    report_id = str(uuid.uuid4())[:8].upper()
+    now_str = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
+    citations = citations or []
+    explainability = explainability or {}
+    timeline = timeline or []
+
+    # 1. Format Citations List
+    citations_md = ""
     for idx, c in enumerate(citations, 1):
-        citations_str += f"{idx}. **{c['act_name']}** - {c['section']}\n"
-        citations_str += f"   - *Source Badge:* {c['badge']}\n"
-        citations_str += f"   - *Explanation:* {c['detail']}\n"
-        citations_str += f"   - *Official Link:* {c['link']}\n\n"
-        
-    # Format Timeline Block
-    timeline_str = " -> ".join(timeline) if timeline else "Query Received -> Agent Retrieval -> Evaluation"
+        citations_md += f"#### [{idx}] {c.get('title', 'Statutory Source')} — {c.get('section', 'General Section')}\n"
+        citations_md += f"- **Authority:** {c.get('authority', 'Official Authority')}\n"
+        citations_md += f"- **Jurisdiction:** {c.get('jurisdiction', 'India')}\n"
+        citations_md += f"- **Official Repository URL:** {c.get('url', 'https://www.indiacode.nic.in')}\n"
+        if c.get("excerpt"):
+            citations_md += f"- **Extracted Statutory Text:**\n  > \"{c.get('excerpt')}\"\n\n"
 
-    # Assemble Document
-    report_content = f"""# MINISTRY OF AYUSH - IP-SAKTI SAHAYAK
-## Official Legal & Regulatory Compliance Audit Report
+    if not citations_md:
+        citations_md = "*No statutory citations were retrieved for this query.*\n"
 
----
+    # 2. Format Timeline
+    timeline_str = " → ".join(timeline) if timeline else "Query Intake → Statutory Retrieval → Grounded Synthesis"
 
-**Report ID:** {report_id.upper()}
-**Date:** 2026-08-25
-**Jurisdiction:** {explainability.get("supporting_source", "India")}
-**Compliance Category:** {explainability.get("classification", "Ayurvedic Formulation")}
-**Confidence Score:** {confidence}%
+    # 3. Markdown Document Assembly
+    markdown_content = f"""# IP-SAKTI SAHAYAK
+## Regulatory Intelligence & Compliance Audit Report
+**Ministry of AYUSH • Government of India**
 
 ---
 
-### 1. User Inquiry
-"{query}"
+### Audit Metadata
+- **Report Reference ID:** `IP-SAKTI-AUDIT-{report_id}`
+- **Generation Timestamp:** {now_str}
+- **Active Jurisdiction:** {jurisdiction}
+- **Compliance Category:** {compliance_category}
+- **Evidence-Based Confidence Score:** **{confidence}%**
+- **Supporting Authority Source:** {explainability.get('supporting_source', 'India Code Statutory Archive')}
 
-### 2. AI Reasoning & Explainability Summary
-- **Query Intent:** {explainability.get("intent", "Regulatory Evaluation")}
-- **Formulation Classification:** {explainability.get("classification", "Ayurvedic Classification")}
-- **Statutory Rules Triggered:** {explainability.get("rule_applied", "Section 3(p)")}
-- **Authoritative Database Source:** {explainability.get("supporting_source", "India Code")}
+---
 
-### 3. Compliance Journey (Timeline)
-`{timeline_str}`
+### 1. User Regulatory Inquiry
+\"{query}\"
 
-### 4. Official Jurisdictional Guidance
+---
+
+### 2. Regulatory Reasoning & Explainability Summary
+- **Identified Regulatory Intent:** {explainability.get('intent', 'Regulatory Evaluation')}
+- **Statutory Rule Applied:** {explainability.get('rule_applied', 'Standard Statutory Framework')}
+- **Evidence Count:** {len(citations)} Verified Statutory Source(s)
+- **Compliance Timeline:** `{timeline_str}`
+
+---
+
+### 3. Authoritative Legal & Regulatory Guidance
 {answer}
 
-### 5. Statutory Citations & References
-{citations_str}
+---
+
+### 4. Verified Statutory Citations & Traceability
+{citations_md}
 
 ---
 
-### DISCLAIMER
-*This document is generated by IP-SAKTI Sahayak, an AI-powered legal intelligence assistant for Ayurveda under the Smart India Hackathon framework. The guidance is retrieved from official archives (India Code, WIPO, TKDL). However, this does not constitute formal legal counsel. For final clearance, please consult an registered AYUSH Intellectual Property Facilitator or submit an application to the National Biodiversity Authority (NBA).*
+### 5. Mandatory Regulatory Disclaimer
+> **IMPORTANT NOTICE:** This audit report is generated by **IP-SAKTI Sahayak**, an AI-powered regulatory intelligence assistant under the Smart India Hackathon framework. This document provides statutory information and research guidance based on indexed legislative provisions (India Code, NBA, CDSCO, WIPO). It does NOT constitute formal legal advice or a binding statutory clearance. Verify critical commercial or patent decisions with a registered Patent Attorney, the AYUSH Regulatory Facilitation Cell, or the National Biodiversity Authority (NBA).
 
-**IP-SAKTI Sahayak | Ministry of AYUSH, Government of India**
+---
+*IP-SAKTI SAHAYAK — Multilingual Regulatory Intelligence Platform for Ayurveda & Traditional Knowledge*
 """
-    
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write(report_content)
-        
-    return str(filepath)
+
+    if export_format.lower() == "json":
+        filename = f"legal_report_{report_id}.json"
+        filepath = REPORTS_DIR / filename
+        json_payload = {
+            "report_id": f"IP-SAKTI-AUDIT-{report_id}",
+            "timestamp": now_str,
+            "query": query,
+            "jurisdiction": jurisdiction,
+            "compliance_category": compliance_category,
+            "confidence_score": confidence,
+            "explainability": explainability,
+            "answer": answer,
+            "citations": citations,
+            "timeline": timeline,
+            "disclaimer": "This document provides regulatory information and does not constitute formal legal counsel."
+        }
+        with open(filepath, "w", encoding="utf-8") as f:
+            json.dump(json_payload, f, indent=2, ensure_ascii=False)
+        content_out = json.dumps(json_payload, indent=2)
+
+    elif export_format.lower() == "markdown" or export_format.lower() == "md":
+        filename = f"legal_report_{report_id}.md"
+        filepath = REPORTS_DIR / filename
+        with open(filepath, "w", encoding="utf-8") as f:
+            f.write(markdown_content)
+        content_out = markdown_content
+
+    else:
+        # Default: HTML / PDF Printable format
+        filename = f"legal_report_{report_id}.html"
+        filepath = REPORTS_DIR / filename
+        html_content = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>IP-SAKTI SAHAYAK Compliance Audit Report - {report_id}</title>
+<style>
+  body {{ font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #0f172a; background: #faf6f0; padding: 40px; margin: 0; }}
+  .container {{ max-width: 850px; margin: 0 auto; background: #ffffff; padding: 48px; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }}
+  .header {{ border-bottom: 3px solid #1e3f20; padding-bottom: 20px; margin-bottom: 28px; display: flex; justify-content: space-between; align-items: center; }}
+  .brand-title {{ font-size: 26px; font-weight: bold; color: #1e3f20; margin: 0; }}
+  .brand-sub {{ font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 1px; margin-top: 4px; }}
+  .badge {{ background: #1e3f20; color: #d4af37; padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: bold; }}
+  .meta-grid {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; background: #f8fafc; padding: 16px; border-radius: 8px; margin-bottom: 28px; font-size: 13px; }}
+  .meta-item strong {{ color: #1e3f20; }}
+  h3 {{ color: #1e3f20; border-left: 4px solid #d4af37; padding-left: 10px; margin-top: 28px; font-size: 17px; }}
+  .answer-box {{ background: #faf6f0; border-left: 4px solid #1e3f20; padding: 18px; border-radius: 6px; margin-bottom: 24px; }}
+  .citation-card {{ background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 14px; margin-bottom: 12px; font-size: 13px; }}
+  .citation-title {{ font-weight: bold; color: #1e3f20; }}
+  .disclaimer {{ background: #fffbeb; border: 1px solid #fde68a; color: #92400e; padding: 14px; border-radius: 6px; font-size: 12px; margin-top: 32px; }}
+  @media print {{ body {{ background: #fff; padding: 0; }} .container {{ box-shadow: none; border: none; padding: 20px; }} button {{ display: none; }} }}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div>
+      <div class="brand-title">IP-SAKTI SAHAYAK</div>
+      <div class="brand-sub">Ministry of AYUSH • Government of India</div>
+    </div>
+    <div class="badge">CONFIDENCE: {confidence}%</div>
+  </div>
+
+  <div class="meta-grid">
+    <div class="meta-item"><strong>Report ID:</strong> IP-SAKTI-AUDIT-{report_id}</div>
+    <div class="meta-item"><strong>Generated:</strong> {now_str}</div>
+    <div class="meta-item"><strong>Jurisdiction:</strong> {jurisdiction}</div>
+    <div class="meta-item"><strong>Category:</strong> {compliance_category}</div>
+  </div>
+
+  <h3>1. User Inquiry</h3>
+  <div style="font-size: 14px; font-style: italic; margin-bottom: 20px;">"{query}"</div>
+
+  <h3>2. Authoritative Legal & Regulatory Guidance</h3>
+  <div class="answer-box">
+    {answer.replace(chr(10), '<br/>')}
+  </div>
+
+  <h3>3. Verified Statutory Citations</h3>
+  {''.join([f'<div class="citation-card"><div class="citation-title">{c.get("title")} — {c.get("section")}</div><div>Authority: {c.get("authority")} | Jurisdiction: {c.get("jurisdiction")}</div><div style="color:#64748b; margin-top:4px;">URL: <a href="{c.get("url")}">{c.get("url")}</a></div></div>' for c in citations]) if citations else '<div>No citations attached.</div>'}
+
+  <div class="disclaimer">
+    <strong>REGULATORY DISCLAIMER:</strong> This audit report is generated by IP-SAKTI Sahayak for research assistance. It does not constitute formal legal counsel. Verify with the AYUSH Facilitation Cell or National Biodiversity Authority.
+  </div>
+
+  <div style="margin-top: 24px; text-align: center;">
+    <button onclick="window.print()" style="background:#1e3f20; color:#faf6f0; border:none; padding:10px 24px; border-radius:6px; font-weight:bold; cursor:pointer;">Print / Save as PDF</button>
+  </div>
+</div>
+</body>
+</html>
+"""
+        with open(filepath, "w", encoding="utf-8") as f:
+            f.write(html_content)
+        content_out = html_content
+
+    return {
+        "report_id": f"IP-SAKTI-AUDIT-{report_id}",
+        "filename": filename,
+        "filepath": str(filepath),
+        "content": content_out,
+        "format": export_format
+    }
+
+def generate_legal_report(query: str, answer: str, citations: list, explainability: dict, confidence: float, timeline: list) -> str:
+    """Backward compatibility helper."""
+    res = generate_compliance_report(
+        query=query,
+        answer=answer,
+        citations=citations,
+        explainability=explainability,
+        confidence=confidence,
+        timeline=timeline,
+        export_format="markdown"
+    )
+    return res["filepath"]

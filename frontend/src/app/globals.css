@@ -3,19 +3,18 @@
 @tailwind utilities;
 
 :root {
-  --color-forest: #1e3f20;
-  --color-navy: #0f172a;
-  --color-gold: #d4af37;
-  --color-cream: #faf6f0;
-  --color-teal: #0d9488;
-  --background: 250 246 240; /* Cream HSL representation */
-  --foreground: 15 23 42;
+  --background: #fafaf8;
+  --foreground: #0d0d0d;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background-color: var(--color-cream);
-  color: var(--color-navy);
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: #fafaf8;
+  color: #0d0d0d;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   overflow-x: hidden;
 }
 
@@ -63,4 +62,37 @@ body {
 
 .animate-botanical-medium {
   animation: float 6s ease-in-out infinite;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(18, 59, 42, 0.2);
+  border-radius: 9999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(18, 59, 42, 0.4);
 }

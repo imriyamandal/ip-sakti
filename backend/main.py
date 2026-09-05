@@ -1,89 +1,130 @@
 import os
-from fastapi import FastAPI, Depends
+from pathlib import Path
+from fastapi import FastAPI, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from backend.database.connection import init_db, get_db
-from backend.api import auth, chat, wizards, graph, version
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
-from pathlib import Path
+from sqlalchemy import text
+from backend.database.connection import init_db, get_db
+from backend.api import auth, chat, wizards, graph, version, sources, audit, admin
+from backend.adapters.chroma import chroma_adapter
+from backend.adapters.neo4j import neo4j_adapter
+from backend.adapters.providers import GeminiProvider, BhashiniTranslationProvider
 
 app = FastAPI(
-    title="IP-SAKTI Sahayak Backend",
-    description="Government-grade Legal & Regulatory Compliance Intelligence Platform for Ayurveda",
-    version="1.0.0"
+    title="IP-SAKTI SAHAYAK API",
+    description="Multilingual AI-Powered Regulatory Intelligence Platform for Ayurveda, Traditional Knowledge, and ABS Compliance",
+    version="2.0.0",
+    docs_url="/docs",
+    redoc_url="/redoc"
 )
 
-# CORS Policy
+# ==========================================
+# 1. CORS Configuration
+# ==========================================
+
 allowed_origins_str = os.getenv("ALLOWED_ORIGINS", "*")
 allowed_origins = [org.strip() for org in allowed_origins_str.split(",") if org.strip()]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=allowed_origins,
+    allow_origins=allowed_origins if allowed_origins != ["*"] else ["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Initialize database schemas
+# ==========================================
+# 2. Database Schema Startup
+# ==========================================
+
 @app.on_event("startup")
 def startup_event():
     init_db()
 
-# Include Routers
+# ==========================================
+# 3. Register API Routers
+# ==========================================
+
 app.include_router(auth.router)
+app.include_router(admin.router)
 app.include_router(chat.router)
 app.include_router(wizards.router)
 app.include_router(graph.router)
+app.include_router(sources.router)
+app.include_router(audit.router)
 app.include_router(version.router)
 
-# Serve Reports Static Assets
-REPORTS_DIR = Path(__file__).parent / "demo" / "sample_reports"
+# Serve Exported Reports
+REPORTS_DIR = Path(__file__).resolve().parent / "demo" / "sample_reports"
 REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/reports", StaticFiles(directory=str(REPORTS_DIR)), name="reports")
 
+# ==========================================
+# 4. Root & Health Endpoints
+# ==========================================
+
 @app.get("/")
 def read_root():
+    gemini = GeminiProvider()
     return {
         "status": "online",
-        "system": "IP-SAKTI Sahayak API Server",
-        "jurisdictions": ["India", "International"],
-        "demo_mode": os.getenv("GEMINI_API_KEY") == "" or os.getenv("FORCE_DEMO_MODE", "false").lower() == "true"
+        "system": "IP-SAKTI SAHAYAK — Multilingual Regulatory Intelligence Platform",
+        "version": "2.0.0",
+        "jurisdictions_supported": ["India", "International", "Compare"],
+        "languages_supported": ["en", "hi", "bn", "ta", "te", "mr", "gu", "kn", "ml", "pa"],
+        "gemini_status": "configured" if gemini.is_available() else "demo_fallback",
+        "docs": "/docs"
     }
 
-@app.get("/health")
-def health_check(db: Session = Depends(get_db)):
-    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-    gemini_connected = "unavailable"
-    mode = "rag_fallback"
+def _check_system_health(db: Session) -> dict:
+    gemini = GeminiProvider()
+    bhashini = BhashiniTranslationProvider()
     
-    if gemini_key:
-        try:
-            from google import genai
-            client = genai.Client(api_key=gemini_key)
-            client.models.get(model="gemini-2.5-flash")
-            gemini_connected = "connected"
-            mode = "ai"
-        except Exception:
-            gemini_connected = "unavailable"
-            mode = "rag_fallback"
-            
-    from backend.adapters.chroma import chroma_adapter
-    rag_ready = "ready" if len(chroma_adapter.chunks) > 0 else "not_ready"
-    
-    db_ready = "ready"
+    # 1. Database Health
+    db_status = "healthy"
     try:
-        from sqlalchemy import text
         db.execute(text("SELECT 1"))
     except Exception:
-        db_ready = "not_ready"
-        
-    status = "ok" if (gemini_connected == "connected" and rag_ready == "ready" and db_ready == "ready") else "degraded"
-    
+        db_status = "unhealthy"
+
+    # 2. Vector Store Health
+    chunk_count = len(chroma_adapter.chunks)
+    vector_store_status = "healthy" if chunk_count > 0 else "empty_index"
+
+    # 3. LLM Provider Status
+    llm_status = "available" if gemini.is_available() else "offline_fallback"
+
+    # 4. Translation Status
+    translation_status = "live_bhashini" if bhashini.is_available() else "local_dictionary_fallback"
+
+    # 5. Graph DB Status
+    graph_status = "neo4j_driver" if neo4j_adapter.driver else "local_graph_active"
+
+    overall = "healthy" if db_status == "healthy" and vector_store_status == "healthy" else "degraded"
+
     return {
-        "status": status,
-        "gemini": gemini_connected,
-        "rag": rag_ready,
-        "database": db_ready,
-        "mode": mode
+        "status": overall,
+        "database": db_status,
+        "vector_store": vector_store_status,
+        "indexed_statutory_chunks": chunk_count,
+        "llm_provider": llm_status,
+        "translation_provider": translation_status,
+        "knowledge_graph": graph_status,
+        "mode": "live_ai" if gemini.is_available() else "offline_grounded_demo"
     }
+
+@app.get("/api/health")
+@app.get("/health")
+def health_endpoint(db: Session = Depends(get_db)):
+    """Health check endpoint required by Requirement 44."""
+    return _check_system_health(db)
+
+@app.get("/api/health/ready")
+def health_ready_endpoint(db: Session = Depends(get_db)):
+    """Readiness probe for Docker/Kubernetes."""
+    health = _check_system_health(db)
+    if health["status"] == "healthy":
+        return JSONResponse(status_code=200, content={"ready": True, **health})
+    return JSONResponse(status_code=503, content={"ready": False, **health})

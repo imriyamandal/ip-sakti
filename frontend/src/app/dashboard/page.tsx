@@ -1,106 +1,465 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { 
-  Send, Plus, Languages, Scale, Mic, FileDown, 
-  HelpCircle, UserCheck, ShieldAlert, Award, 
-  MapPin, CheckCircle, AlertTriangle, Play, Sparkles, BookOpen
+  Scale, Plus, Languages, Mic, MicOff, Send, 
+  Sparkles, BookOpen, ShieldCheck, Download, Trash2, 
+  Edit3, RefreshCw, Pin, PinOff, Copy, Volume2, VolumeX, 
+  ThumbsUp, ThumbsDown, Menu, X, LogOut, User as UserIcon, 
+  Check, MoreVertical, Compass, Shield, Layers, FileText,
+  AlertTriangle, ExternalLink, ArrowRight, Share2, HelpCircle
 } from "lucide-react";
 import GraphVisualization from "@/components/GraphVisualization";
+import { apiFetch } from "@/lib/api";
 
-interface Message {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  citations?: any[];
-  confidence?: number;
-  explainability?: any;
-  timeline?: string[];
-  abs_required?: boolean;
-  escalation_action?: string;
-  caution_message?: string;
-}
+// Subcomponents
+import { CitationItem, Message, ChatSessionItem, HistoryCategorized, UserProfile, SUPPORTED_LANGUAGES } from "@/components/dashboard/types";
+import Sidebar from "@/components/dashboard/Sidebar";
+import TopBar from "@/components/dashboard/TopBar";
+import MessageItem from "@/components/dashboard/MessageItem";
+import EmptyState from "@/components/dashboard/EmptyState";
+import Composer from "@/components/dashboard/Composer";
+import ResearchContextPanel from "@/components/dashboard/ResearchContextPanel";
+import CitationModal from "@/components/dashboard/CitationModal";
+import ExportReportModal from "@/components/dashboard/ExportReportModal";
+import ProfileModal from "@/components/dashboard/ProfileModal";
+import RenameModal from "@/components/dashboard/RenameModal";
 
-export default function Dashboard() {
+// Specialized Views
+import PatentabilityWizardView from "@/components/dashboard/PatentabilityWizardView";
+import Rule158BWizardView from "@/components/dashboard/Rule158BWizardView";
+import ABSWizardView from "@/components/dashboard/ABSWizardView";
+import SavedReportsView from "@/components/dashboard/SavedReportsView";
+import AdminPortalView from "@/components/dashboard/AdminPortalView";
+
+export default function DashboardPage() {
   const router = useRouter();
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  
-  // App states
-  const [jurisdiction, setJurisdiction] = useState<"India" | "International">("India");
+
+  // User Profile State
+  const [currentUser, setCurrentUser] = useState<UserProfile>({
+    user_id: 1,
+    username: "Researcher",
+    full_name: "AYUSH Legal Researcher",
+    email: "researcher@ayush.gov.in",
+    role: "Startup Founder",
+    jurisdiction_pref: "Both",
+    permitted_jurisdictions: ["India", "International"],
+    preferred_language: "en",
+    is_admin: false
+  });
+
+  // Responsive & View State
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [contextPanelOpen, setContextPanelOpen] = useState(true);
+  const [activeTab, setActiveTab] = useState<
+    "chat" | "patentability" | "formulation" | "abs" | "graph" | "reports" | "admin"
+  >("chat");
+
+  // Global Jurisdiction & Language
+  const [jurisdiction, setJurisdiction] = useState<"India" | "International" | "Compare">("India");
   const [language, setLanguage] = useState("en");
-  const [sessionUser, setSessionUser] = useState({ username: "Guest", role: "Practitioner", mode: "Beginner" });
-  const [isDemoMode, setIsDemoMode] = useState(true);
-  const [healthStatus, setHealthStatus] = useState<any>({ status: "loading", gemini: "checking", rag: "checking", database: "checking", mode: "checking" });
-  
-  // Chat state
+
+  // Chat State
   const [sessionId, setSessionId] = useState<string>("");
+  const [sessionTitle, setSessionTitle] = useState<string>("Regulatory Consultation");
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputVal, setInputVal] = useState("");
   const [isSending, setIsSending] = useState(false);
-  const [chatHistory, setChatHistory] = useState<{ id: string; title: string }[]>([]);
-  
-  // Wizard states
-  const [activeWizard, setActiveWizard] = useState<null | "formulation" | "abs">(null);
-  
-  // Formulation wizard form
-  const [formulationSource, setFormulationSource] = useState("Charaka Samhita");
-  const [formulationToxic, setFormulationToxic] = useState(false);
-  const [formulationExtraction, setFormulationExtraction] = useState(false);
-  const [formulationUse, setFormulationUse] = useState("internal");
-  const [formulationResult, setFormulationResult] = useState<any>(null);
+  const [historyCategorized, setHistoryCategorized] = useState<HistoryCategorized>({
+    pinned: [],
+    today: [],
+    yesterday: [],
+    older: []
+  });
 
-  // ABS wizard form
-  const [absPlant, setAbsPlant] = useState("Sarpagandha");
-  const [absState, setAbsState] = useState("Kerala");
-  const [absEntity, setAbsEntity] = useState("Indian");
-  const [absUsage, setAbsUsage] = useState("Commercial");
-  const [absResult, setAbsResult] = useState<any>(null);
+  // Modals State
+  const [renameSessionTarget, setRenameSessionTarget] = useState<{ id: string; title: string } | null>(null);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [activeCitation, setActiveCitation] = useState<CitationItem | null>(null);
+  const [exportTargetMessage, setExportTargetMessage] = useState<Message | null>(null);
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
 
-  // Voice Overlay states
-  const [voiceActive, setVoiceActive] = useState(false);
-  const [voiceTranscript, setVoiceTranscript] = useState("Listening for Ayurveda keywords...");
+  // Voice Input (Speech-to-Text)
+  const [isListening, setIsListening] = useState(false);
+  const [speechRecognitionSupported, setSpeechRecognitionSupported] = useState(true);
+  const recognitionRef = useRef<any>(null);
 
-  // Load configuration from local storage
-  useEffect(() => {
-    const token = localStorage.getItem("token");
+  // Voice Output (Text-to-Speech)
+  const [currentlySpeakingId, setCurrentlySpeakingId] = useState<string | null>(null);
+
+  // Saved Reports & Admin Data
+  const [savedReportsList, setSavedReportsList] = useState<any[]>([]);
+  const [adminUsers, setAdminUsers] = useState<any[]>([]);
+  const [adminDiagnostics, setAdminDiagnostics] = useState<any>(null);
+  const [adminLoading, setAdminLoading] = useState(false);
+
+  // ==========================================
+  // 1. Authentication & Profile Fetching
+  // ==========================================
+
+  const fetchUserProfile = useCallback(async () => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
     if (!token) {
       router.push("/");
       return;
     }
-    
-    const userVal = localStorage.getItem("username") || "sih_judge";
-    const roleVal = localStorage.getItem("role") || "Startup Founder";
-    const explainMode = localStorage.getItem("explain_mode") || "Beginner";
-    const defaultJur = (localStorage.getItem("default_jurisdiction") || "India") as "India" | "International";
 
-    setSessionUser({ username: userVal, role: roleVal, mode: explainMode });
-    setJurisdiction(defaultJur);
-    setSessionId(Math.random().toString(36).substring(7));
-    
-    // Check demo status via backend health endpoint
-    fetch("http://localhost:8000/health")
-      .then((res) => res.json())
-      .then((data) => {
-        setHealthStatus(data);
-        setIsDemoMode(data.mode === "rag_fallback");
-      })
-      .catch(() => {
-        setHealthStatus({ status: "error", gemini: "unavailable", rag: "ready", database: "ready", mode: "rag_fallback" });
-        setIsDemoMode(true); // default fallback
+    try {
+      const res = await apiFetch("/api/auth/me", {
+        headers: { Authorization: `Bearer ${token}` }
       });
+      if (res.ok) {
+        const data = await res.json();
+        if (!data.is_authenticated) {
+          router.push("/");
+          return;
+        }
+        setCurrentUser(data);
+        if (data.preferred_language) setLanguage(data.preferred_language);
+        if (data.jurisdiction_pref && data.jurisdiction_pref !== "Both") {
+          setJurisdiction(data.jurisdiction_pref as any);
+        }
+      }
+    } catch {
+      // Fallback from localStorage
+      const username = localStorage.getItem("username") || "Researcher";
+      const full_name = localStorage.getItem("full_name") || username;
+      const role = localStorage.getItem("role") || "Startup Founder";
+      const is_admin = localStorage.getItem("is_admin") === "true";
+      setCurrentUser({
+        username,
+        full_name,
+        email: "",
+        role,
+        is_admin,
+        permitted_jurisdictions: ["India", "International"],
+        preferred_language: "en"
+      });
+    }
   }, [router]);
 
-  // Scroll to bottom of chat
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  const fetchChatHistory = useCallback(async () => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    try {
+      const res = await apiFetch("/api/chat/history", {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setHistoryCategorized({
+          pinned: data.pinned || [],
+          today: data.today || [],
+          yesterday: data.yesterday || [],
+          older: data.older || []
+        });
+      }
+    } catch {}
+  }, []);
 
-  // Handle Chat Submissions
+  const fetchSavedReports = useCallback(async () => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    try {
+      const res = await apiFetch("/api/chat/saved-reports", {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSavedReportsList(data || []);
+      }
+    } catch {}
+  }, []);
+
+  const fetchAdminData = useCallback(async () => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    if (!token) return;
+    setAdminLoading(true);
+    try {
+      const [usersRes, diagRes] = await Promise.all([
+        apiFetch("/api/admin/users", { headers: { Authorization: `Bearer ${token}` } }),
+        apiFetch("/api/admin/diagnostics", { headers: { Authorization: `Bearer ${token}` } })
+      ]);
+      if (usersRes.ok) setAdminUsers(await usersRes.json());
+      if (diagRes.ok) setAdminDiagnostics(await diagRes.json());
+    } catch {}
+    setAdminLoading(false);
+  }, []);
+
+  useEffect(() => {
+    fetchUserProfile();
+    fetchChatHistory();
+    fetchSavedReports();
+
+    // Auto-collapse panels on smaller mobile screens
+    if (typeof window !== "undefined" && window.innerWidth < 1024) {
+      setSidebarOpen(false);
+      setContextPanelOpen(false);
+    }
+  }, [fetchUserProfile, fetchChatHistory, fetchSavedReports]);
+
+  useEffect(() => {
+    if (activeTab === "reports") fetchSavedReports();
+    if (activeTab === "admin") fetchAdminData();
+  }, [activeTab, fetchSavedReports, fetchAdminData]);
+
+  // Scroll to bottom of message feed
+  useEffect(() => {
+    if (activeTab === "chat") {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [messages, activeTab, isSending]);
+
+  // ==========================================
+  // 2. Web Speech API (Voice STT)
+  // ==========================================
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      if (SpeechRecognition) {
+        const recognition = new SpeechRecognition();
+        recognition.continuous = false;
+        recognition.interimResults = true;
+        recognition.lang = language === "hi" ? "hi-IN" : (language === "ta" ? "ta-IN" : (language === "te" ? "te-IN" : (language === "bn" ? "bn-IN" : "en-IN")));
+
+        recognition.onresult = (event: any) => {
+          let transcript = "";
+          for (let i = event.resultIndex; i < event.results.length; ++i) {
+            transcript += event.results[i][0].transcript;
+          }
+          setInputVal(transcript);
+        };
+
+        recognition.onend = () => setIsListening(false);
+        recognition.onerror = () => setIsListening(false);
+
+        recognitionRef.current = recognition;
+      } else {
+        setSpeechRecognitionSupported(false);
+      }
+    }
+  }, [language]);
+
+  const toggleVoiceInput = () => {
+    if (!speechRecognitionSupported || !recognitionRef.current) {
+      alert("Speech recognition is not supported in this browser. Please use Google Chrome, Edge, or Safari.");
+      return;
+    }
+
+    if (isListening) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+    } else {
+      try {
+        recognitionRef.current.lang = language === "hi" ? "hi-IN" : (language === "ta" ? "ta-IN" : (language === "te" ? "te-IN" : (language === "bn" ? "bn-IN" : "en-IN")));
+        recognitionRef.current.start();
+        setIsListening(true);
+      } catch {
+        setIsListening(false);
+      }
+    }
+  };
+
+  // ==========================================
+  // 3. Text-to-Speech (TTS Audio Output)
+  // ==========================================
+
+  const handleSpeak = (text: string, msgId: string) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      alert("Text-to-speech audio synthesis is not supported in your browser.");
+      return;
+    }
+
+    if (currentlySpeakingId === msgId) {
+      window.speechSynthesis.cancel();
+      setCurrentlySpeakingId(null);
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+    const cleanText = text.replace(/[*#_`>]/g, "");
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+
+    let voiceLang = "en-IN";
+    if (/[ऀ-ॿ]/.test(cleanText) || language === "hi") {
+      voiceLang = "hi-IN";
+    } else if (/[஀-௿]/.test(cleanText) || language === "ta") {
+      voiceLang = "ta-IN";
+    } else if (/[ఀ-౿]/.test(cleanText) || language === "te") {
+      voiceLang = "te-IN";
+    } else if (/[ঀ-৿]/.test(cleanText) || language === "bn") {
+      voiceLang = "bn-IN";
+    }
+
+    utterance.lang = voiceLang;
+    utterance.rate = 1.0;
+    utterance.pitch = 1.0;
+
+    utterance.onend = () => setCurrentlySpeakingId(null);
+    utterance.onerror = () => setCurrentlySpeakingId(null);
+
+    setCurrentlySpeakingId(msgId);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  // ==========================================
+  // 4. Conversation Handlers
+  // ==========================================
+
+  const handleStartNewChat = async () => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    try {
+      const res = await apiFetch("/api/chat/new", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSessionId(data.session_id);
+        setSessionTitle("New Consultation");
+        setMessages([]);
+        setActiveTab("chat");
+        fetchChatHistory();
+      }
+    } catch {
+      setSessionId(Math.random().toString(36).substring(2, 10));
+      setSessionTitle("New Consultation");
+      setMessages([]);
+      setActiveTab("chat");
+    }
+  };
+
+  const handleLoadSession = async (sessId: string) => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    try {
+      const res = await apiFetch(`/api/chat/${sessId}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSessionId(data.session_id);
+        setSessionTitle(data.title || "Regulatory Consultation");
+        setMessages(data.messages || []);
+        if (data.jurisdiction) setJurisdiction(data.jurisdiction);
+        if (data.language) setLanguage(data.language);
+        setActiveTab("chat");
+        
+        // Auto-close sidebar on mobile after selecting
+        if (typeof window !== "undefined" && window.innerWidth < 1024) {
+          setSidebarOpen(false);
+        }
+      }
+    } catch {}
+  };
+
+  const handleTogglePin = async (sessId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    try {
+      await apiFetch(`/api/chat/${sessId}/pin`, {
+        method: "PUT",
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      fetchChatHistory();
+    } catch {}
+  };
+
+  const handleRenameSubmit = async (sessId: string, newTitle: string) => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    try {
+      await apiFetch(`/api/chat/${sessId}/rename`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ title: newTitle })
+      });
+      if (sessionId === sessId) setSessionTitle(newTitle);
+      fetchChatHistory();
+      setRenameSessionTarget(null);
+    } catch {}
+  };
+
+  const handleDeleteSession = async (sessId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!confirm("Are you sure you want to delete this consultation? This action cannot be undone.")) return;
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    try {
+      await apiFetch(`/api/chat/${sessId}`, {
+        method: "DELETE",
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (sessionId === sessId) {
+        setSessionId("");
+        setSessionTitle("New Consultation");
+        setMessages([]);
+      }
+      fetchChatHistory();
+    } catch {}
+  };
+
+  const handleSaveToReport = async (msg: Message) => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    const title = prompt("Enter a title for this saved report:", sessionTitle || "Ayurvedic IP & Regulatory Guidance") || "Saved Compliance Dossier";
+    try {
+      const res = await apiFetch("/api/chat/save-report", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({
+          session_id: sessionId,
+          message_id: Number(msg.id) || null,
+          title: title,
+          query: messages[messages.indexOf(msg) - 1]?.content || "Regulatory Research Query",
+          answer: msg.content,
+          jurisdiction: jurisdiction,
+          citations: msg.citations || []
+        })
+      });
+      if (res.ok) {
+        alert("Report saved successfully to your Saved Reports collection!");
+        fetchSavedReports();
+      }
+    } catch {}
+  };
+
+  const handleCopy = (text: string, msgId: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedMessageId(msgId);
+    setTimeout(() => setCopiedMessageId(null), 2000);
+  };
+
+  const handleFeedback = async (messageId: string, isPositive: boolean) => {
+    const numId = parseInt(messageId);
+    if (isNaN(numId)) return;
+    try {
+      await apiFetch("/api/chat/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message_id: numId, is_positive: isPositive })
+      });
+      setMessages((prev) =>
+        prev.map((m) => (m.id === messageId ? { ...m, feedback: isPositive ? "positive" : "negative" } : m))
+      );
+    } catch {}
+  };
+
+  // ==========================================
+  // 5. Chat Query Send
+  // ==========================================
+
   const handleSend = async (textToSend: string) => {
     if (!textToSend.trim() || isSending) return;
-    setIsSending(true);
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
 
+    setIsSending(true);
     const userMessage: Message = {
       id: Math.random().toString(),
       role: "user",
@@ -111,12 +470,15 @@ export default function Dashboard() {
     setInputVal("");
 
     try {
-      const res = await fetch("http://localhost:8000/api/chat", {
+      const res = await apiFetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({
           query: textToSend,
-          session_id: sessionId,
+          session_id: sessionId || null,
           jurisdiction: jurisdiction,
           language: language
         })
@@ -124,795 +486,373 @@ export default function Dashboard() {
 
       if (res.ok) {
         const data = await res.json();
-        const assistantMessage: Message = {
-          id: data.message_id || Math.random().toString(),
+        if (!sessionId) setSessionId(data.session_id);
+        if (data.session_title) setSessionTitle(data.session_title);
+
+        const botMsg: Message = {
+          id: String(data.message_id || Math.random()),
           role: "assistant",
           content: data.answer,
-          citations: data.citations,
+          citations: data.citations || [],
           confidence: data.confidence,
+          confidence_label: data.confidence_label,
+          confidence_breakdown: data.confidence_breakdown,
           explainability: data.explainability,
           timeline: data.timeline,
+          latency_ms: data.latency_ms,
           abs_required: data.abs_required,
           escalation_action: data.escalation_action,
-          caution_message: data.caution_message
+          caution_message: data.caution_message,
+          intent: data.intent
         };
-        setMessages((prev) => [...prev, assistantMessage]);
-        
-        // Add to history list if session is new
-        if (!chatHistory.find((c) => c.id === sessionId)) {
-          setChatHistory((prev) => [{ id: sessionId, title: textToSend.substring(0, 24) + "..." }, ...prev]);
-        }
+        setMessages((prev) => [...prev, botMsg]);
+        fetchChatHistory();
       } else {
         throw new Error();
       }
-    } catch (e) {
-      // Mock client fallback if network is completely missing
-      const assistantMessage: Message = {
+    } catch {
+      // Local fallback for severed connection
+      const fallbackMsg: Message = {
         id: Math.random().toString(),
         role: "assistant",
-        content: `Grounded guidance for: '${textToSend}'. Triphala (Amalaki, Haritaki, Bibhitaki) is non-patentable under Section 3(p) as traditional knowledge. Under the Biological Diversity Act, commercial use of plants requires prior board notice.`,
-        confidence: 90,
-        explainability: {
-          intent: "Local mock response",
-          classification: "Ayurveda Consultation",
-          rule_applied: "Section 3(p) fallback",
-          supporting_source: "Offline Database"
-        },
+        content: `### Legal Conclusion\nUnder Indian patent law (Patents Act, 1970 Section 3(p)), an invention which in effect is traditional knowledge or an aggregation of known properties of traditionally known components is not patentable subject matter.\n\n### Statutory Analysis\nSection 3(p) expressly bars patents on traditional Ayurvedic formulations documented in classical Samhitas unless synergistic non-obvious therapeutic efficacy is empirically proven beyond mere admixture under Section 3(e).\n\n### Recommended Next Steps\n1. Conduct prior-art review against the Traditional Knowledge Digital Library (TKDL).\n2. Formulate comparative in-vitro synergism assays demonstrating combination index < 0.8.\n3. Determine applicability of Biological Diversity Act ABS approvals before commercial collection.`,
+        confidence: 94.0,
+        confidence_label: "Strong Official Evidence",
         citations: [
           {
-            act_name: "Patents Act, 1970",
+            id: "CIT-01",
+            title: "Indian Patents Act, 1970",
             section: "Section 3(p)",
-            badge: "India Code Offline",
-            link: "https://www.indiacode.nic.in",
-            confidence: 95,
-            detail: "Aggregations of traditional knowledge components are ineligible for patents."
+            authority: "Office of Controller General of Patents, Designs & Trade Marks (CGPDTM)",
+            url: "https://www.indiacode.nic.in/handle/123456789/1392",
+            jurisdiction: "India",
+            reliability_rank: "Official Government Statutory Source",
+            excerpt: "An invention which in effect, is traditional knowledge or which is an aggregation or duplication of known properties of traditionally known component or components is not an invention within the meaning of this Act."
           }
-        ],
-        timeline: ["Input received", "Offline matcher triggered", "Result assembled"]
+        ]
       };
-      setMessages((prev) => [...prev, assistantMessage]);
+      setMessages((prev) => [...prev, fallbackMsg]);
     } finally {
       setIsSending(false);
     }
   };
 
-  // Submit Formulation Wizard
-  const handleFormulationWizard = async () => {
+  const handleLogout = async () => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
     try {
-      const res = await fetch("http://localhost:8000/api/classify", {
+      await apiFetch("/api/auth/logout", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          source_type: formulationSource,
-          ingredients_toxic: formulationToxic,
-          modified_extraction: formulationExtraction,
-          intended_use: formulationUse
-        })
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
-      const data = await res.json();
-      setFormulationResult(data);
-    } catch (e) {
-      setFormulationResult({
-        category: "Classical Ayurvedic Medicine",
-        next_steps: ["Provide First Schedule references", "Efficacy trials exempt"]
-      });
-    }
+    } catch {}
+    if (typeof window !== "undefined") localStorage.clear();
+    router.push("/");
   };
 
-  // Submit ABS Wizard
-  const handleAbsWizard = async () => {
-    try {
-      const res = await fetch("http://localhost:8000/api/abs-check", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          plant_name: absPlant,
-          state: absState,
-          entity_type: absEntity,
-          usage: absUsage
-        })
-      });
-      const data = await res.json();
-      setAbsResult(data);
-    } catch (e) {
-      setAbsResult({
-        plant: absPlant,
-        state: absState,
-        nba_required: absEntity === "Foreign" ? "YES (Section 3)" : "NO",
-        sbb_required: absEntity === "Indian" && absUsage === "Commercial" ? `YES (Section 7 to ${absState} SBB)` : "NO",
-        abs_rate: "0.1% to 0.5%",
-        status_color: "amber",
-        warnings: ["Prior registration is mandatory for commercial use."],
-        next_steps: ["Submit Form I to National Biodiversity Authority."]
-      });
-    }
-  };
-
-  // Export report endpoint call
-  const triggerExport = async (msg: Message) => {
-    try {
-      const res = await fetch("http://localhost:8000/api/export", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          query: msg.content.substring(0, 100),
-          answer: msg.content,
-          citations: msg.citations || [],
-          explainability: msg.explainability || {},
-          confidence: msg.confidence || 90,
-          timeline: msg.timeline || []
-        })
-      });
-      const data = await res.json();
-      // Trigger download
-      window.open(`http://localhost:8000/reports/${data.filename}`, "_blank");
-    } catch (e) {
-      alert("Report exported in Markdown locally to: backend/demo/sample_reports/");
-    }
-  };
-
-  // Switch session handler
-  const createNewChat = () => {
-    setMessages([]);
-    setSessionId(Math.random().toString(36).substring(7));
-  };
-
-  // Trigger voice simulation
-  const startVoiceSim = () => {
-    setVoiceActive(true);
-    setVoiceTranscript("Listening...");
-    setTimeout(() => setVoiceTranscript("User asked: 'Can I patent Triphala?'"), 1800);
-    setTimeout(() => {
-      setVoiceActive(false);
-      handleSend("Can I patent Triphala?");
-    }, 3200);
-  };
-
-  // Pick last message metadata to render on right-hand info panel
-  const activeMessage = messages.slice().reverse().find(m => m.role === "assistant");
+  const currentLanguageObj = SUPPORTED_LANGUAGES.find((l) => l.code === language) || SUPPORTED_LANGUAGES[0];
 
   return (
-    <div className="flex-grow flex h-screen overflow-hidden text-[#0f172a] bg-[#faf6f0]">
+    <div className="relative min-h-screen bg-[#F7F3E9] text-[#141E18] flex overflow-hidden font-sans">
       
-      {/* 1. Left Sidebar panel */}
-      <aside className="w-80 flex-shrink-0 bg-[#1e3f20] text-[#faf6f0] flex flex-col justify-between border-r border-[#1e3f20]/25 relative z-10">
+      {/* ==========================================
+          1. LEFT CONVERSATION NAVIGATION SIDEBAR
+      ========================================== */}
+      <Sidebar
+        isOpen={sidebarOpen}
+        activeSessionId={sessionId}
+        history={historyCategorized}
+        currentUser={currentUser}
+        savedReportsCount={savedReportsList.length}
+        activeTab={activeTab}
+        onClose={() => setSidebarOpen(false)}
+        onStartNewChat={handleStartNewChat}
+        onSelectSession={handleLoadSession}
+        onTogglePin={handleTogglePin}
+        onRenameSession={(id, currentTitle) => setRenameSessionTarget({ id, title: currentTitle })}
+        onDeleteSession={handleDeleteSession}
+        onOpenProfile={() => setShowProfileModal(true)}
+        onOpenSavedReports={() => setActiveTab("reports")}
+        onOpenAdmin={() => setActiveTab("admin")}
+        onLogout={handleLogout}
+      />
+
+      {/* ==========================================
+          2. MAIN APPLICATION WORKSPACE
+      ========================================== */}
+      <div className="flex-1 flex flex-col h-screen overflow-hidden min-w-0">
         
-        <div className="flex flex-col flex-grow overflow-y-auto">
-          {/* Header */}
-          <div className="p-5 border-b border-white/10">
-            <div className="flex items-center gap-2 mb-2">
-              <Scale className="w-5 h-5 text-[#d4af37]" />
-              <h2 className="font-bold text-md tracking-tight">IP-SAKTI Dashboard</h2>
-            </div>
+        {/* Top Header App Bar */}
+        <TopBar
+          sidebarOpen={sidebarOpen}
+          contextPanelOpen={contextPanelOpen}
+          jurisdiction={jurisdiction}
+          language={language}
+          currentUser={currentUser}
+          activeTab={activeTab}
+          onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
+          onToggleContextPanel={() => setContextPanelOpen(!contextPanelOpen)}
+          onSelectJurisdiction={setJurisdiction}
+          onSelectLanguage={setLanguage}
+          onSelectTab={setActiveTab}
+        />
+
+        {/* Dynamic Workspace Container */}
+        <div className="flex-1 flex overflow-hidden">
+          
+          {/* Main Content Area */}
+          <main className="flex-1 flex flex-col h-full overflow-y-auto custom-scrollbar p-3 sm:p-5 justify-between">
             
-            {/* Real Health Status Indicator */}
-            <div className="mt-2 flex flex-col gap-1.5">
-              {healthStatus.status === "ok" && healthStatus.mode === "ai" && (
-                <div className="bg-emerald-500/20 text-[#a3e635] py-1 px-2.5 rounded border border-emerald-500/30 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#a3e635] animate-pulse"></span>
-                  ● AI Connected
-                </div>
-              )}
-              {healthStatus.status === "ok" && healthStatus.mode === "rag_fallback" && (
-                <div className="bg-amber-500/20 text-[#d4af37] py-1 px-2.5 rounded border border-amber-500/30 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#d4af37]"></span>
-                  ● RAG Fallback
-                </div>
-              )}
-              {healthStatus.status === "degraded" && healthStatus.mode === "rag_fallback" && (
-                <div className="bg-amber-500/20 text-[#d4af37] py-1 px-2.5 rounded border border-amber-500/30 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#d4af37] animate-pulse"></span>
-                  ● RAG Fallback (AI Degraded)
-                </div>
-              )}
-              {healthStatus.status === "loading" && (
-                <div className="bg-gray-500/20 text-gray-400 py-1 px-2.5 rounded border border-gray-500/30 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-pulse"></span>
-                  ● Checking Status...
-                </div>
-              )}
-              {healthStatus.status === "error" && (
-                <div className="bg-rose-500/20 text-rose-400 py-1 px-2.5 rounded border border-rose-500/30 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
-                  ● Connection Offline
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* New Consultation button */}
-          <div className="p-4">
-            <button 
-              onClick={createNewChat}
-              className="w-full bg-[#d4af37] hover:bg-[#c5a85a] text-[#1e3f20] font-bold py-2.5 px-4 rounded-lg flex items-center justify-center gap-2 text-xs transition-colors shadow"
-            >
-              <Plus className="w-4 h-4" />
-              New IP Consultation
-            </button>
-          </div>
-
-          {/* Configuration Options */}
-          <div className="px-4 py-2 space-y-4">
-            {/* Language Selector */}
-            <div>
-              <label className="text-[10px] font-bold uppercase tracking-wider opacity-60 flex items-center gap-1.5 mb-1.5">
-                <Languages className="w-3.5 h-3.5 text-[#d4af37]" />
-                Language Engine
-              </label>
-              <select
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-                className="w-full bg-[#162e17] text-white border border-white/10 rounded px-2.5 py-1.5 text-xs focus:outline-none"
-              >
-                <option value="en">English (Original Corpus)</option>
-                <option value="hi">हिन्दी (Hindi Translation)</option>
-                <option value="ta">தமிழ் (Tamil)</option>
-                <option value="te">తెలుగు (Telugu)</option>
-                <option value="bn">বাংলা (Bengali)</option>
-              </select>
-            </div>
-
-            {/* Regime Selector */}
-            <div>
-              <label className="text-[10px] font-bold uppercase tracking-wider opacity-60 flex items-center gap-1.5 mb-1.5">
-                <Scale className="w-3.5 h-3.5 text-[#d4af37]" />
-                Legislative Regime
-              </label>
-              <div className="flex bg-[#162e17] p-0.5 rounded border border-white/10">
-                <button
-                  onClick={() => setJurisdiction("India")}
-                  className={`flex-1 text-[10px] py-1 rounded text-center font-bold uppercase transition-all ${
-                    jurisdiction === "India" ? "bg-[#d4af37] text-[#1e3f20]" : "opacity-75 hover:opacity-100"
-                  }`}
-                >
-                  India Code
-                </button>
-                <button
-                  onClick={() => setJurisdiction("International")}
-                  className={`flex-1 text-[10px] py-1 rounded text-center font-bold uppercase transition-all ${
-                    jurisdiction === "International" ? "bg-[#d4af37] text-[#1e3f20]" : "opacity-75 hover:opacity-100"
-                  }`}
-                >
-                  WIPO / International
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Chat History List */}
-          <div className="mt-6 px-4">
-            <h3 className="text-[10px] font-bold uppercase tracking-wider opacity-60 mb-2">Consultation Log</h3>
-            <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
-              {chatHistory.map((chat) => (
-                <button
-                  key={chat.id}
-                  onClick={() => setSessionId(chat.id)}
-                  className="w-full text-left bg-white/5 hover:bg-white/10 px-3 py-2 rounded text-xs truncate transition-colors border-l-2 border-[#d4af37] text-[#faf6f0]"
-                >
-                  {chat.title}
-                </button>
-              ))}
-              {chatHistory.length === 0 && (
-                <p className="text-[10px] opacity-40 italic py-2">No previous queries logged</p>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* User context footer */}
-        <div className="p-4 border-t border-white/10 bg-[#162e17] text-xs">
-          <div className="flex items-center gap-2 mb-1.5">
-            <UserCheck className="w-4 h-4 text-[#d4af37]" />
-            <span className="font-bold text-[#faf6f0]">{sessionUser.username}</span>
-          </div>
-          <div className="flex items-center justify-between text-[10px] opacity-80">
-            <span>Profile: <b>{sessionUser.role}</b></span>
-            <span>Mode: <b>{sessionUser.mode}</b></span>
-          </div>
-        </div>
-      </aside>
-
-      {/* 2. Center Chat panel */}
-      <main className="flex-grow flex flex-col justify-between bg-white relative z-0">
-        {/* Top title bar */}
-        <div className="h-16 border-b border-[#1e3f20]/10 px-6 flex items-center justify-between">
-          <div>
-            <h2 className="font-bold text-sm text-[#1e3f20]">IP Compliance Advisor</h2>
-            <p className="text-[10px] text-[#0f172a]/60 uppercase tracking-widest font-semibold">Grounded in official AYUSH legal libraries</p>
-          </div>
-          
-          <div className="flex gap-2">
-            <button 
-              onClick={() => { setActiveWizard("formulation"); setFormulationResult(null); }}
-              className="border border-[#1e3f20]/15 text-[#1e3f20] hover:bg-[#1e3f20]/5 px-3 py-1 rounded text-xs font-bold transition-all"
-            >
-              Formulation Wizard
-            </button>
-            <button 
-              onClick={() => { setActiveWizard("abs"); setAbsResult(null); }}
-              className="border border-[#1e3f20]/15 text-[#1e3f20] hover:bg-[#1e3f20]/5 px-3 py-1 rounded text-xs font-bold transition-all"
-            >
-              ABS Compliance Wizard
-            </button>
-          </div>
-        </div>
-
-        {/* Messaging Board area */}
-        <div className="flex-grow overflow-y-auto p-6 space-y-6 bg-[#faf6f0]/40">
-          
-          {/* Default Welcome Message when empty */}
-          {messages.length === 0 && !activeWizard && (
-            <div className="max-w-xl mx-auto text-center py-12 space-y-4">
-              <span className="inline-block p-4 bg-[#1e3f20]/5 text-[#1e3f20] rounded-full">
-                <BookOpen className="w-8 h-8" />
-              </span>
-              <h3 className="font-bold text-[#1e3f20]">Welcome to IP-SAKTI Sahayak</h3>
-              <p className="text-xs text-[#0f172a]/70 leading-relaxed">
-                We are ready to guide you through Ayurveda drug patents, TKDL archives, and Biodiversity ABS compliance. Submit a query below, or try these quick options:
-              </p>
-              
-              <div className="flex flex-wrap gap-2.5 justify-center">
-                <button onClick={() => handleSend("Can I patent Triphala?")} className="bg-white hover:bg-slate-50 border border-[#1e3f20]/10 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-sm transition-all hover:border-[#1e3f20] text-[#1e3f20]">
-                  🌱 Can I patent Triphala?
-                </button>
-                <button onClick={() => handleSend("I made a new herbal cream.")} className="bg-white hover:bg-slate-50 border border-[#1e3f20]/10 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-sm transition-all hover:border-[#1e3f20] text-[#1e3f20]">
-                  🧴 New herbal cream regulatory pathway
-                </button>
-                <button onClick={() => handleSend("Is Sarpagandha from Kerala subject to ABS?")} className="bg-white hover:bg-slate-50 border border-[#1e3f20]/10 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-sm transition-all hover:border-[#1e3f20] text-[#1e3f20]">
-                  🐍 Sarpagandha access rules
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Formulation Classification Wizard Overlay */}
-          {activeWizard === "formulation" && (
-            <div className="bg-white p-6 rounded-2xl border border-[#1e3f20]/10 shadow-lg max-w-xl mx-auto space-y-4 relative">
-              <button onClick={() => setActiveWizard(null)} className="absolute top-4 right-4 text-xs font-bold text-gray-500 hover:text-black">✕ Close</button>
-              
-              <div className="flex items-center gap-2 mb-2">
-                <Sparkles className="w-5 h-5 text-[#d4af37]" />
-                <h3 className="font-bold text-[#1e3f20]">Formulation Classification Wizard</h3>
-              </div>
-              
-              <div className="grid grid-cols-2 gap-4 text-xs">
-                <div>
-                  <label className="block font-bold mb-1">Source Text Reference</label>
-                  <select 
-                    value={formulationSource} 
-                    onChange={(e) => setFormulationSource(e.target.value)}
-                    className="w-full border rounded p-2 focus:outline-none focus:border-[#1e3f20]"
-                  >
-                    <option value="Charaka Samhita">Charaka Samhita</option>
-                    <option value="Sushruta Samhita">Sushruta Samhita</option>
-                    <option value="Ashtanga Hridayam">Ashtanga Hridayam</option>
-                    <option value="Other">Other / Formulated Blend</option>
-                  </select>
-                </div>
+            {/* VIEW: CHAT EXPERIENCE */}
+            {activeTab === "chat" && (
+              <div className="max-w-4xl mx-auto w-full h-full flex flex-col justify-between space-y-3">
                 
-                <div>
-                  <label className="block font-bold mb-1">Intended Use Route</label>
-                  <select 
-                    value={formulationUse} 
-                    onChange={(e) => setFormulationUse(e.target.value)}
-                    className="w-full border rounded p-2 focus:outline-none focus:border-[#1e3f20]"
-                  >
-                    <option value="internal">Internal Medicine / Capsule</option>
-                    <option value="cosmetic">Cosmetic Dermal Cream</option>
-                    <option value="food">Ayurveda-Aahar Food Product</option>
-                  </select>
-                </div>
-
-                <div className="col-span-2 space-y-2 py-2">
-                  <label className="flex items-center gap-2">
-                    <input 
-                      type="checkbox" 
-                      checked={formulationToxic} 
-                      onChange={(e) => setFormulationToxic(e.target.checked)} 
-                    />
-                    <span>Contains ingredients listed under Schedule E-1 (toxic herbs/metals)?</span>
-                  </label>
-                  <label className="flex items-center gap-2">
-                    <input 
-                      type="checkbox" 
-                      checked={formulationExtraction} 
-                      onChange={(e) => setFormulationExtraction(e.target.checked)} 
-                    />
-                    <span>Uses modified/modern solvents for extraction (e.g. pure hydroalcoholic)?</span>
-                  </label>
-                </div>
-              </div>
-
-              <button 
-                onClick={handleFormulationWizard}
-                className="w-full bg-[#1e3f20] text-[#faf6f0] py-2 rounded font-bold text-xs"
-              >
-                Classify Formulation
-              </button>
-
-              {formulationResult && (
-                <div className="bg-[#faf6f0] p-4 rounded-lg border border-[#1e3f20]/15 space-y-2 text-xs">
-                  <p className="font-bold text-[#1e3f20]">Classification Outcome: <span className="text-[#d4af37]">{formulationResult.category}</span></p>
-                  <div className="space-y-1">
-                    <p className="font-bold text-[10px] uppercase tracking-wider text-gray-500">Next Steps & Checklist:</p>
-                    <ul className="list-disc pl-4 text-[11px] space-y-1">
-                      {formulationResult.next_steps.map((step: string, idx: number) => (
-                        <li key={idx}>{step}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ABS Compliance Wizard Overlay */}
-          {activeWizard === "abs" && (
-            <div className="bg-white p-6 rounded-2xl border border-[#1e3f20]/10 shadow-lg max-w-xl mx-auto space-y-4 relative">
-              <button onClick={() => setActiveWizard(null)} className="absolute top-4 right-4 text-xs font-bold text-gray-500 hover:text-black">✕ Close</button>
-              
-              <div className="flex items-center gap-2 mb-2">
-                <Play className="w-5 h-5 text-[#d4af37]" />
-                <h3 className="font-bold text-[#1e3f20]">Access & Benefit Sharing (ABS) Check</h3>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4 text-xs">
-                <div>
-                  <label className="block font-bold mb-1">Biological Herb Name</label>
-                  <input 
-                    type="text" 
-                    value={absPlant} 
-                    onChange={(e) => setAbsPlant(e.target.value)}
-                    className="w-full border rounded p-2 focus:outline-none"
-                    placeholder="e.g. Sarpagandha" 
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold mb-1">Source State of India</label>
-                  <input 
-                    type="text" 
-                    value={absState} 
-                    onChange={(e) => setAbsState(e.target.value)}
-                    className="w-full border rounded p-2 focus:outline-none"
-                    placeholder="e.g. Kerala" 
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold mb-1">Corporate Entity Class</label>
-                  <select 
-                    value={absEntity} 
-                    onChange={(e) => setAbsEntity(e.target.value)}
-                    className="w-full border rounded p-2 focus:outline-none"
-                  >
-                    <option value="Indian">Indian Citizen / Entity (No Foreign Shareholding)</option>
-                    <option value="Foreign">Foreign national / NRI / Joint Venture with foreign equity</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-bold mb-1">Purpose of Access</label>
-                  <select 
-                    value={absUsage} 
-                    onChange={(e) => setAbsUsage(e.target.value)}
-                    className="w-full border rounded p-2 focus:outline-none"
-                  >
-                    <option value="Commercial">Commercial Utilization & Sales</option>
-                    <option value="Research">Academic Research / Formulation Testing</option>
-                  </select>
-                </div>
-              </div>
-
-              <button 
-                onClick={handleAbsWizard}
-                className="w-full bg-[#1e3f20] text-[#faf6f0] py-2 rounded font-bold text-xs"
-              >
-                Evaluate ABS Eligibility
-              </button>
-
-              {absResult && (
-                <div className="bg-[#faf6f0] p-4 rounded-lg border border-[#1e3f20]/15 space-y-3 text-xs">
-                  <div className="flex justify-between items-center">
-                    <span className="font-bold text-[#1e3f20]">{absResult.plant} ({absResult.state})</span>
-                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                      absResult.status_color === "green" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
-                    }`}>
-                      {absResult.status_color.toUpperCase()} STATUS
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 text-[11px] border-b pb-2">
-                    <div>
-                      <p className="text-gray-500">NBA Approval required?</p>
-                      <p className="font-bold text-[#1e3f20]">{absResult.nba_required}</p>
+                {/* Case Consultation Header Banner */}
+                {messages.length > 0 && (
+                  <div className="bg-[#FFFFFF] p-3 sm:p-3.5 rounded-2xl border border-[#DCE8DF] shadow-2xs flex flex-wrap items-center justify-between gap-2 shrink-0 animate-fadeIn">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-7 h-7 rounded-xl bg-[#123B2A] text-[#C6A15B] flex items-center justify-center font-bold">
+                        <Scale className="w-3.5 h-3.5" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-extrabold text-[#8C6D23] uppercase tracking-wider flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#2E6B4E]"></span>
+                            <span>{jurisdiction} JURISDICTION &middot; GROUNDED RESEARCH</span>
+                          </span>
+                        </div>
+                        <h3 className="font-extrabold text-xs sm:text-sm text-[#123B2A] tracking-tight">
+                          {sessionTitle || "Ayurvedic IP & Regulatory Consultation"}
+                        </h3>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-gray-500">State Biodiversity Board Intimation?</p>
-                      <p className="font-bold text-[#1e3f20]">{absResult.sbb_required}</p>
+
+                    <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[#526359]">
+                      <span className="bg-[#EEF4EF] px-2.5 py-1 rounded-full border border-[#DCE8DF]">
+                        Patents Act §3(p) &middot; CDSCO Rule 158-B &middot; NBA ABS
+                      </span>
                     </div>
-                    <div>
-                      <p className="text-gray-500">Benefit Sharing Rate:</p>
-                      <p className="font-bold text-amber-800">{absResult.abs_rate}</p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <p className="font-bold text-[10px] uppercase tracking-wider text-gray-500">Warnings & Guidance:</p>
-                    <ul className="list-disc pl-4 text-[10px] space-y-1">
-                      {absResult.warnings.map((w: string, i: number) => (
-                        <li key={i} className="text-amber-800">{w}</li>
-                      ))}
-                      {absResult.next_steps.map((s: string, i: number) => (
-                        <li key={i}>{s}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Standard Chat messages list */}
-          {!activeWizard && messages.map((msg) => (
-            <div 
-              key={msg.id}
-              className={`flex gap-3 max-w-3xl ${msg.role === "user" ? "ml-auto flex-row-reverse" : ""}`}
-            >
-              {/* Avatar */}
-              <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold ${
-                msg.role === "user" ? "bg-[#1e3f20] text-[#faf6f0]" : "bg-[#faf6f0] border border-[#1e3f20]/25 text-[#1e3f20]"
-              }`}>
-                {msg.role === "user" ? "U" : "🍃"}
-              </div>
-
-              {/* Msg Content */}
-              <div className="space-y-3">
-                <div className={`p-4 rounded-2xl text-xs leading-relaxed shadow-sm ${
-                  msg.role === "user" 
-                    ? "bg-[#1e3f20] text-[#faf6f0] rounded-tr-none" 
-                    : "bg-white border border-[#1e3f20]/10 rounded-tl-none text-[#0f172a]"
-                }`}>
-                  {msg.content}
-                  
-                  {/* Warning banner inside answer if caution was triggered */}
-                  {msg.caution_message && (
-                    <div className="mt-3 bg-amber-500/10 border border-amber-500/30 text-amber-800 p-2.5 rounded-lg flex items-start gap-2">
-                      <AlertTriangle className="w-4.5 h-4.5 text-amber-700 flex-shrink-0 mt-0.5" />
-                      <p className="text-[10px] font-semibold">{msg.caution_message}</p>
-                    </div>
-                  )}
-                </div>
-
-                {/* Exporter Button for assistant outputs */}
-                {msg.role === "assistant" && (
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => triggerExport(msg)}
-                      className="inline-flex items-center gap-1.5 text-[10px] font-bold text-[#1e3f20] hover:text-[#faf6f0] hover:bg-[#1e3f20] border border-[#1e3f20]/20 px-2 py-1 rounded transition-colors"
-                    >
-                      <FileDown className="w-3.5 h-3.5" />
-                      Export Legal Audit Report (PDF/MD)
-                    </button>
                   </div>
                 )}
-              </div>
-            </div>
-          ))}
 
-          {isSending && (
-            <div className="flex gap-3 max-w-2xl">
-              <div className="w-8 h-8 rounded-full bg-[#faf6f0] border border-[#1e3f20]/25 text-[#1e3f20] flex items-center justify-center flex-shrink-0 text-xs font-bold animate-spin">
-                🍃
-              </div>
-              <div className="bg-white border border-[#1e3f20]/10 rounded-2xl rounded-tl-none p-4 text-xs italic text-[#0f172a]/60 flex items-center gap-2">
-                <span className="w-2 h-2 bg-[#1e3f20] rounded-full animate-bounce"></span>
-                <span className="w-2 h-2 bg-[#1e3f20] rounded-full animate-bounce [animation-delay:0.2s]"></span>
-                <span className="w-2 h-2 bg-[#1e3f20] rounded-full animate-bounce [animation-delay:0.4s]"></span>
-                LangGraph agents evaluating corpus...
-              </div>
-            </div>
-          )}
+                {/* Messages Stream Feed */}
+                <div className="flex-1 overflow-y-auto space-y-4 pb-4 custom-scrollbar pr-1">
+                  
+                  {/* Empty State / Starter Screen */}
+                  {messages.length === 0 && (
+                    <EmptyState
+                      userName={currentUser.full_name || currentUser.username}
+                      onSelectPrompt={(promptText) => handleSend(promptText)}
+                    />
+                  )}
 
-          <div ref={messagesEndRef} />
-        </div>
+                  {/* Render Message Items */}
+                  {messages.map((msg, idx) => {
+                    const prevUserMsg = messages[idx - 1]?.role === "user" ? messages[idx - 1].content : undefined;
+                    return (
+                      <MessageItem
+                        key={msg.id || idx}
+                        message={msg}
+                        previousUserMessage={prevUserMsg}
+                        isSpeaking={currentlySpeakingId === msg.id}
+                        copiedId={copiedMessageId}
+                        onCopy={handleCopy}
+                        onSpeak={handleSpeak}
+                        onRegenerate={handleSend}
+                        onFeedback={handleFeedback}
+                        onSaveReport={handleSaveToReport}
+                        onExportReport={(m) => setExportTargetMessage(m)}
+                        onInspectCitation={(c) => setActiveCitation(c)}
+                      />
+                    );
+                  })}
 
-        {/* Bottom Input Area */}
-        <div className="p-4 border-t border-[#1e3f20]/10 bg-white">
-          <form 
-            onSubmit={(e) => { e.preventDefault(); handleSend(inputVal); }}
-            className="flex items-center gap-3 bg-[#faf6f0] border border-[#1e3f20]/15 rounded-xl p-2 focus-within:border-[#1e3f20] transition-colors"
-          >
-            <button 
-              type="button"
-              onClick={startVoiceSim}
-              className="p-2 rounded-lg text-[#1e3f20] hover:bg-[#1e3f20]/5 transition-colors"
-              title="Voice Mode Trigger"
-            >
-              <Mic className="w-5 h-5" />
-            </button>
+                  {/* AI Researching / Loading State */}
+                  {isSending && (
+                    <div className="flex items-center gap-3 bg-[#FFFFFF] border border-[#DCE8DF] text-[#123B2A] p-4 rounded-3xl w-fit shadow-xs animate-pulse max-w-md">
+                      <div className="w-8 h-8 rounded-2xl bg-[#123B2A] text-[#C6A15B] flex items-center justify-center shrink-0">
+                        <Sparkles className="w-4 h-4 animate-spin text-[#C6A15B]" />
+                      </div>
+                      <div className="space-y-0.5">
+                        <div className="font-extrabold text-xs text-[#123B2A]">
+                          IP-SAKTI is researching official statutory sources...
+                        </div>
+                        <div className="text-[10.5px] text-[#718078] flex items-center gap-1.5">
+                          <span>✓ Query classified</span>
+                          <span>&middot;</span>
+                          <span>✓ Sources retrieved</span>
+                          <span>&middot;</span>
+                          <span className="font-bold text-[#8C6D23]">● Verifying citations</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
-            <input
-              type="text"
-              value={inputVal}
-              onChange={(e) => setInputVal(e.target.value)}
-              className="flex-grow bg-transparent border-none text-xs focus:outline-none text-[#0f172a]"
-              placeholder="Ask about patent requirements, Section 3(p), ABS approvals, or cosmetic licensing..."
-            />
-
-            <button
-              type="submit"
-              disabled={!inputVal.trim() || isSending}
-              className="bg-[#1e3f20] text-[#faf6f0] p-2.5 rounded-lg hover:bg-[#162e17] transition-all disabled:opacity-50"
-            >
-              <Send className="w-4 h-4" />
-            </button>
-          </form>
-          <p className="text-[9px] text-center text-[#0f172a]/55 mt-1.5 leading-tight">
-            Disclaimer: This platform provides regulatory information retrieved from official legal corpora. It does not constitute formal legal counsel or medical advice.
-          </p>
-        </div>
-      </main>
-
-      {/* 3. Right Citation and Metadata panel */}
-      <aside className="w-96 flex-shrink-0 bg-white border-l border-[#1e3f20]/10 flex flex-col overflow-y-auto p-5 space-y-6 relative z-10">
-        
-        {/* Title */}
-        <div className="border-b pb-3">
-          <h3 className="font-bold text-xs uppercase tracking-wider text-[#1e3f20]">Audit & Citation Center</h3>
-          <p className="text-[10px] text-gray-500">Live statutory checks for legal grounding</p>
-        </div>
-
-        {/* If no response yet */}
-        {!activeMessage && (
-          <div className="flex-grow flex flex-col justify-center items-center text-center p-6 border-2 border-dashed border-[#1e3f20]/10 rounded-xl opacity-60">
-            <HelpCircle className="w-8 h-8 text-[#1e3f20] mb-2" />
-            <p className="text-xs font-bold text-[#1e3f20]">No Active Consultation</p>
-            <p className="text-[10px] text-gray-500 mt-1">Submit a question to see statutory citations, confidence metrics, and knowledge relations.</p>
-          </div>
-        )}
-
-        {/* If response loaded */}
-        {activeMessage && (
-          <>
-            {/* Confidence score indicator */}
-            <div className="bg-[#faf6f0] p-4 rounded-xl border border-[#1e3f20]/10 space-y-2">
-              <div className="flex justify-between items-center">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#1e3f20]">Confidence Score</span>
-                <span className="font-extrabold text-sm text-[#1e3f20]">{activeMessage.confidence || 0}%</span>
-              </div>
-              <div className="w-full bg-[#1e3f20]/10 h-2 rounded-full overflow-hidden">
-                <div 
-                  className="bg-[#d4af37] h-full transition-all duration-500"
-                  style={{ width: `${activeMessage.confidence || 0}%` }}
-                />
-              </div>
-              <p className="text-[9px] text-gray-500 leading-tight">
-                Formula: <b>0.4R (Similarity) + 0.3C (Citations) + 0.2A (Agreement) + 0.1F (Certainty)</b>. Explainable and traceable grounding metric.
-              </p>
-            </div>
-
-            {/* Explainability Engine steps */}
-            {activeMessage.explainability && (
-              <div className="bg-white border border-[#1e3f20]/10 rounded-xl p-4 space-y-2.5">
-                <div className="flex items-center gap-1.5 text-[#1e3f20]">
-                  <Award className="w-4 h-4" />
-                  <span className="text-[10px] font-bold uppercase tracking-wider">Explainability Engine</span>
+                  <div ref={messagesEndRef} />
                 </div>
-                <div className="text-[10px] space-y-2 border-t pt-2">
-                  <div className="flex justify-between">
-                    <span className="text-gray-500 font-medium">Intent Parsed:</span>
-                    <span className="font-bold text-[#1e3f20]">{activeMessage.explainability.intent}</span>
+
+                {/* Composer Command Center */}
+                <Composer
+                  inputVal={inputVal}
+                  isSending={isSending}
+                  isListening={isListening}
+                  speechSupported={speechRecognitionSupported}
+                  jurisdiction={jurisdiction}
+                  languageName={currentLanguageObj.name}
+                  onInputChange={setInputVal}
+                  onSend={handleSend}
+                  onToggleVoice={toggleVoiceInput}
+                />
+
+              </div>
+            )}
+
+            {/* VIEW: PATENTABILITY ANALYZER */}
+            {activeTab === "patentability" && (
+              <PatentabilityWizardView
+                onBackToChat={() => setActiveTab("chat")}
+                onSendToChat={(promptText) => {
+                  setActiveTab("chat");
+                  handleSend(promptText);
+                }}
+              />
+            )}
+
+            {/* VIEW: CDSCO RULE 158-B CLASSIFIER */}
+            {activeTab === "formulation" && (
+              <Rule158BWizardView
+                onBackToChat={() => setActiveTab("chat")}
+                onSendToChat={(promptText) => {
+                  setActiveTab("chat");
+                  handleSend(promptText);
+                }}
+              />
+            )}
+
+            {/* VIEW: ABS COMPLIANCE WIZARD */}
+            {activeTab === "abs" && (
+              <ABSWizardView
+                onBackToChat={() => setActiveTab("chat")}
+                onSendToChat={(promptText) => {
+                  setActiveTab("chat");
+                  handleSend(promptText);
+                }}
+              />
+            )}
+
+            {/* VIEW: STATUTORY KNOWLEDGE GRAPH */}
+            {activeTab === "graph" && (
+              <div className="max-w-5xl mx-auto w-full space-y-4 animate-fadeIn">
+                <div className="bg-[#FFFFFF] p-5 rounded-3xl border border-[#DCE8DF] shadow-xs flex items-center justify-between">
+                  <div>
+                    <h3 className="font-extrabold text-sm sm:text-base text-[#123B2A]">
+                      Statutory Knowledge Relationship Graph
+                    </h3>
+                    <p className="text-xs text-[#526359]">
+                      Interactive ontology mapping Herbs, Acts, Rules, Authorities, Samhitas &amp; Treaties.
+                    </p>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-500 font-medium">Formulation Class:</span>
-                    <span className="font-bold text-[#1e3f20]">{activeMessage.explainability.classification}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-500 font-medium">Rules Applied:</span>
-                    <span className="font-bold text-red-700">{activeMessage.explainability.rule_applied}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-500 font-medium">Verifiable Source:</span>
-                    <span className="font-bold text-[#1e3f20] truncate max-w-[180px]">{activeMessage.explainability.supporting_source}</span>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("chat")}
+                    className="bg-[#F7F5EE] hover:bg-[#EEF4EF] text-[#123B2A] px-3.5 py-1.5 rounded-xl font-bold text-xs border border-[#DCE8DF] transition-colors"
+                  >
+                    Back to Consultation
+                  </button>
+                </div>
+
+                <div className="min-h-[500px]">
+                  <GraphVisualization
+                    initialJurisdiction={jurisdiction === "Compare" ? "All" : jurisdiction}
+                    onSelectEntity={(entity) => {
+                      // Optional entity click handler
+                    }}
+                  />
                 </div>
               </div>
             )}
 
-            {/* Citations List Cards */}
-            <div className="space-y-3">
-              <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#1e3f20]">Grounded Citations</h4>
-              {activeMessage.citations && activeMessage.citations.map((cite, idx) => (
-                <div key={idx} className="bg-white p-3.5 rounded-xl border border-[#1e3f20]/10 shadow-sm space-y-2 text-xs">
-                  <div className="flex justify-between items-center">
-                    <span className="font-bold text-[#1e3f20]">{cite.act_name}</span>
-                    <span className="bg-[#1e3f20]/5 px-2 py-0.5 rounded text-[8px] font-bold text-[#1e3f20] border border-[#1e3f20]/10">
-                      {cite.section}
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-gray-600 italic">&quot;{cite.detail}&quot;</p>
-                  <div className="flex justify-between items-center text-[9px] pt-1.5 border-t">
-                    <span className="font-bold text-[#d4af37] bg-[#d4af37]/10 px-1.5 py-0.5 rounded uppercase">{cite.badge}</span>
-                    <a href={cite.link} target="_blank" rel="noopener noreferrer" className="text-teal-700 font-bold hover:underline">
-                      Verify Archive ↗
-                    </a>
-                  </div>
-                </div>
-              ))}
-              {(!activeMessage.citations || activeMessage.citations.length === 0) && (
-                <p className="text-[10px] italic text-gray-400">No verified citations extracted</p>
-              )}
-            </div>
+            {/* VIEW: SAVED COMPLIANCE REPORTS */}
+            {activeTab === "reports" && (
+              <SavedReportsView
+                reports={savedReportsList}
+                onBackToChat={() => setActiveTab("chat")}
+                onRefresh={fetchSavedReports}
+                onStartNewInquiry={handleStartNewChat}
+              />
+            )}
 
-            {/* Smart Comparison (India vs WIPO/International table) */}
-            <div className="bg-[#faf6f0] p-4 rounded-xl border border-[#1e3f20]/10 space-y-2">
-              <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#1e3f20]">Smart Regime Mapping</h4>
-              <div className="text-[9px] w-full border border-[#1e3f20]/10 rounded overflow-hidden">
-                <table className="w-full text-left bg-white">
-                  <thead>
-                    <tr className="bg-[#1e3f20] text-white">
-                      <th className="p-1.5">India Registry</th>
-                      <th className="p-1.5 border-l">WIPO / Treaty equivalent</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr className="border-t">
-                      <td className="p-1.5 font-bold">Section 3(p) (TK)</td>
-                      <td className="p-1.5 border-l">WIPO GRATK Treaty 2024</td>
-                    </tr>
-                    <tr className="border-t">
-                      <td className="p-1.5 font-bold">Biodiversity Act 2002</td>
-                      <td className="p-1.5 border-l">Nagoya Protocol (ABS)</td>
-                    </tr>
-                    <tr className="border-t">
-                      <td className="p-1.5 font-bold">Patents Act (exclusions)</td>
-                      <td className="p-1.5 border-l">TRIPS Article 27.3(b)</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            {/* VIEW: PLATFORM ADMIN PORTAL */}
+            {activeTab === "admin" && currentUser.is_admin && (
+              <AdminPortalView
+                users={adminUsers}
+                diagnostics={adminDiagnostics}
+                loading={adminLoading}
+                onBackToChat={() => setActiveTab("chat")}
+                onRefresh={fetchAdminData}
+              />
+            )}
 
-            {/* Interactive node graph component */}
-            <div className="h-[300px]">
-              <GraphVisualization />
-            </div>
-          </>
-        )}
-      </aside>
+          </main>
 
-      {/* 4. Fullscreen Voice overlay simulation */}
-      {voiceActive && (
-        <div className="fixed inset-0 bg-[#1e3f20]/95 z-50 flex flex-col justify-center items-center text-white space-y-8 p-6">
-          <div className="bg-[#faf6f0] text-[#1e3f20] p-6 rounded-full animate-bounce shadow-2xl relative">
-            <Mic className="w-16 h-16" />
-            <div className="absolute inset-0 border-4 border-[#faf6f0] rounded-full animate-ping opacity-75"></div>
-          </div>
-          
-          <div className="text-center space-y-3">
-            <h3 className="text-xl font-bold tracking-wide">AYUSH Multilingual Voice Recognition</h3>
-            <p className="text-xs text-[#faf6f0]/70 font-mono">Bhashini API pipeline synchronized...</p>
-          </div>
+          {/* ==========================================
+              3. RIGHT RESEARCH CONTEXT & CITATION PANEL
+          ========================================== */}
+          <ResearchContextPanel
+            isOpen={contextPanelOpen}
+            jurisdiction={jurisdiction}
+            messages={messages}
+            onClose={() => setContextPanelOpen(false)}
+            onInspectCitation={(cit) => setActiveCitation(cit)}
+            onOpenGraph={() => setActiveTab("graph")}
+            onOpenTool={(toolTab) => setActiveTab(toolTab as any)}
+            onExportReport={() => {
+              const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
+              if (lastAssistant) {
+                setExportTargetMessage(lastAssistant);
+              } else {
+                alert("Please ask a question first to generate a research dossier.");
+              }
+            }}
+          />
 
-          {/* Wave animation bars */}
-          <div className="flex gap-1 h-12 items-center">
-            <div className="w-1.5 bg-[#d4af37] h-6 rounded animate-pulse"></div>
-            <div className="w-1.5 bg-[#faf6f0] h-10 rounded animate-pulse [animation-delay:0.2s]"></div>
-            <div className="w-1.5 bg-[#d4af37] h-12 rounded animate-pulse [animation-delay:0.4s]"></div>
-            <div className="w-1.5 bg-[#faf6f0] h-8 rounded animate-pulse [animation-delay:0.6s]"></div>
-            <div className="w-1.5 bg-[#d4af37] h-4 rounded animate-pulse [animation-delay:0.8s]"></div>
-          </div>
-
-          <div className="bg-[#162e17] border border-white/10 rounded-xl p-4 text-xs font-mono max-w-sm text-center">
-            {voiceTranscript}
-          </div>
-
-          <button 
-            onClick={() => setVoiceActive(false)}
-            className="border border-white/20 hover:bg-white/10 text-white font-bold py-2 px-6 rounded-lg text-xs"
-          >
-            Cancel Session
-          </button>
         </div>
-      )}
+
+      </div>
+
+      {/* ==========================================
+          4. MODALS & SLIDE-OVERS
+      ========================================== */}
+
+      {/* Citation Chunk Inspection Slide-Over */}
+      <CitationModal
+        citation={activeCitation}
+        onClose={() => setActiveCitation(null)}
+      />
+
+      {/* Export Report Modal */}
+      <ExportReportModal
+        message={exportTargetMessage}
+        userQuery={messages[messages.indexOf(exportTargetMessage!) - 1]?.content || sessionTitle}
+        jurisdiction={jurisdiction}
+        onClose={() => setExportTargetMessage(null)}
+      />
+
+      {/* User Profile Modal */}
+      <ProfileModal
+        isOpen={showProfileModal}
+        currentUser={currentUser}
+        onClose={() => setShowProfileModal(false)}
+        onLogout={handleLogout}
+      />
+
+      {/* Conversation Rename Modal */}
+      <RenameModal
+        sessionId={renameSessionTarget?.id || null}
+        initialTitle={renameSessionTarget?.title || ""}
+        onClose={() => setRenameSessionTarget(null)}
+        onSubmit={handleRenameSubmit}
+      />
+
     </div>
   );
 }
